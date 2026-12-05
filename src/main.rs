@@ -302,6 +302,9 @@ enum HistoryAction {
         /// Hours of history (default: 24)
         #[arg(long, default_value = "24")]
         hours: u32,
+        /// Only rows where the state changed
+        #[arg(long)]
+        changes: bool,
     },
 }
 
@@ -451,6 +454,7 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
         _ => {}
     }
 
+    let cli_limit = cli.limit;
     let auth_config = auth::resolve_auth(cli.url.as_deref(), cli.token.as_deref())?;
     let client = client::HaClient::new(&auth_config)?.verbose(cli.verbose);
 
@@ -549,8 +553,14 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             },
         },
         Commands::History { action } => match action {
-            HistoryAction::Get { entity_id, hours } => {
-                commands::history::get(&client, &entity_id, hours, mode, limit).await?
+            HistoryAction::Get {
+                entity_id,
+                hours,
+                changes,
+            } => {
+                // --changes asks for every change; only an explicit --limit caps it.
+                let limit = if changes { cli_limit } else { limit };
+                commands::history::get(&client, &entity_id, hours, changes, mode, limit).await?
             }
         },
         Commands::Logs { action } => match action {
@@ -703,7 +713,9 @@ CONFIG OPERATIONS:
   homeassist config core set [--latitude X] [--longitude Y] [--radius M]
 
 HISTORY:
-  homeassist history get <entity_id> [--hours 24]
+  homeassist history get <entity_id> [--hours 24] [--changes]
+  (last_changed resets on HA restart for restored entities; use history, not
+   entities get, to answer \"when did X last change\")
 
 LOGS:
   homeassist logs errors [--tail 50] [--pattern \"zigbee\"]
