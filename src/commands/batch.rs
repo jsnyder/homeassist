@@ -116,10 +116,13 @@ async fn execute_command(
         }
         "entities.list" => {
             let domain = args.get("domain").and_then(|v| v.as_str());
-            let pattern = args.get("pattern").and_then(|v| v.as_str());
-            let name = args.get("name").and_then(|v| v.as_str());
+            // "name" is the old spelling of "pattern"
+            let pattern = args
+                .get("pattern")
+                .or(args.get("name"))
+                .and_then(|v| v.as_str());
             let state = args.get("state").and_then(|v| v.as_str());
-            crate::commands::entities::list(client, domain, pattern, name, state, mode, None).await
+            crate::commands::entities::list(client, domain, pattern, state, mode, None).await
         }
         "entities.search" => {
             let pattern = args

@@ -9,7 +9,6 @@ pub async fn list(
     client: &HaClient,
     domain: Option<&str>,
     pattern: Option<&str>,
-    name: Option<&str>,
     state: Option<&str>,
     mode: OutputMode,
     limit: Option<usize>,
@@ -33,11 +32,6 @@ pub async fn list(
 
     if let Some(p) = pattern {
         let re = safe_regex(p, true)?;
-        states.retain(|e| matches_entity(&re, e));
-    }
-
-    if let Some(n) = name {
-        let re = safe_regex(n, true)?;
         states.retain(|e| matches_entity(&re, e));
     }
 

@@ -62,7 +62,7 @@ homeassist inspect                                   # System health audit
 
 | Command | Description |
 |---------|-------------|
-| `entities list` | List entities with `--domain`, `--state`, `--pattern`, `--name` filters |
+| `entities list` | List entities with `--domain`, `--state`, `--pattern` (regex on id/name) filters |
 | `entities get <id>` | Get single entity state and attributes |
 | `entities search <pattern>` | Search entities by regex |
 | `services list [domain]` | List available services |

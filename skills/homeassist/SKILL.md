@@ -13,7 +13,7 @@ Compiled Rust CLI for Home Assistant. Auto-detects Claude Code for compact outpu
 homeassist entities list --domain light              # By domain
 homeassist entities list --state unavailable          # Exact state match
 homeassist entities list --pattern "hvac.*power"     # Regex on id/name
-homeassist entities list --name "kitchen"            # Friendly name regex
+homeassist entities list --pattern "kitchen"         # Regex on entity_id or friendly name
 homeassist entities list --domain sensor --state on  # Combine filters
 homeassist entities get sensor.kitchen_temperature   # Single entity detail
 homeassist entities search "fountain"                # Search id + friendly_name

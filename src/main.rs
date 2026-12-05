@@ -181,12 +181,9 @@ enum EntityAction {
         /// Filter by domain (e.g., light, sensor)
         #[arg(long)]
         domain: Option<String>,
-        /// Filter by regex pattern
-        #[arg(long)]
+        /// Filter by regex on entity_id/friendly_name (alias: --name)
+        #[arg(long, alias = "name")]
         pattern: Option<String>,
-        /// Filter by regex on entity_id/friendly_name
-        #[arg(long)]
-        name: Option<String>,
         /// Filter by exact state value (e.g., on, off, unavailable)
         #[arg(long)]
         state: Option<String>,
@@ -459,14 +456,12 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             EntityAction::List {
                 domain,
                 pattern,
-                name,
                 state,
             } => {
                 commands::entities::list(
                     &client,
                     domain.as_deref(),
                     pattern.as_deref(),
-                    name.as_deref(),
                     state.as_deref(),
                     mode,
                     limit,
@@ -687,7 +682,7 @@ QUICK REFERENCE:
   homeassist templates render \"{{{{ states('sensor.temp') }}}}\"
 
 ENTITY OPERATIONS:
-  homeassist entities list [--domain X] [--pattern X] [--name X]
+  homeassist entities list [--domain X] [--pattern X]
   homeassist entities get <entity_id>
   homeassist entities search <pattern>
 
