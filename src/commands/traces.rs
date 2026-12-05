@@ -30,18 +30,22 @@ pub fn summarize_run(trace: &Value) -> Value {
                 .filter(|(k, _)| *k != "this" && *k != "context")
                 .map(|(k, v)| (k.clone(), json!(truncate(v))))
                 .collect();
-            if !set.is_empty() {
-                vars.insert(path.to_string(), Value::Object(set));
+            // A repeated step appears once per iteration; merge, later values win.
+            if !set.is_empty()
+                && let Value::Object(seen) =
+                    vars.entry(path.to_string()).or_insert_with(|| json!({}))
+            {
+                seen.extend(set);
             }
         }
         if let Some(err) = step.get("error") {
             errors.insert(path.to_string(), err.clone());
         }
-        // Leaf conditions only: `.../condition/N` or `.../conditions/N`.
+        // Leaf conditions: `.../condition/N`, `.../conditions/N`, repeat `while/N`, `until/N`.
         let is_condition = path
             .rsplit('/')
             .nth(1)
-            .is_some_and(|seg| seg == "condition" || seg == "conditions");
+            .is_some_and(|seg| matches!(seg, "condition" | "conditions" | "while" | "until"));
         if is_condition && step["result"]["result"] == json!(false) {
             false_conditions.push(path);
         }
@@ -95,6 +99,18 @@ async fn item_id(client: &HaClient, domain: &str, id: &str) -> Result<String, Ap
     }
 }
 
+/// A renamed script keeps its config key as the registry `unique_id`; traces use that.
+async fn script_unique_id(ws: &mut HaWebSocket, entity_id: &str) -> Option<String> {
+    let entry = ws
+        .command_with_data(
+            "config/entity_registry/get",
+            json!({ "entity_id": entity_id }),
+        )
+        .await
+        .ok()?;
+    entry["unique_id"].as_str().map(str::to_string)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn show(
     client: &HaClient,
@@ -106,8 +122,14 @@ pub async fn show(
     run: Option<&str>,
     mode: OutputMode,
 ) -> Result<String, AppError> {
-    let item_id = item_id(client, domain, id).await?;
+    let mut item_id = item_id(client, domain, id).await?;
     let mut ws = HaWebSocket::connect(base_url, token).await?;
+    if domain == "script"
+        && id.starts_with("script.")
+        && let Some(uid) = script_unique_id(&mut ws, id).await
+    {
+        item_id = uid;
+    }
     let result = runs(&mut ws, domain, &item_id, last, run).await;
     ws.close().await;
     format_output(&result?, mode)
@@ -141,9 +163,12 @@ async fn runs(
     ids.sort();
     let mut out = Vec::new();
     for (_, run_id) in ids.iter().rev().take(last) {
-        out.push(summarize_run(
-            &ws.command_with_data("trace/get", get(run_id)).await?,
-        ));
+        match ws.command_with_data("trace/get", get(run_id)).await {
+            Ok(trace) => out.push(summarize_run(&trace)),
+            // HA keeps a few runs per item; one can expire between list and get.
+            Err(e) if e.code() == "not_found" => continue,
+            Err(e) => return Err(e),
+        }
     }
     Ok(Value::Array(out))
 }
@@ -212,5 +237,34 @@ mod tests {
         t["last_step"] = json!("sequence/2");
         let s = summarize_run(&t);
         assert_eq!(s["false_conditions"], json!(["sequence/1/if/condition/1"]));
+    }
+
+    #[test]
+    fn repeated_step_keeps_vars_from_every_iteration() {
+        let trace = json!({
+            "trace": {"sequence/0/repeat/sequence/0": [
+                {"path": "sequence/0/repeat/sequence/0", "timestamp": "1",
+                 "changed_variables": {"a": 1}},
+                {"path": "sequence/0/repeat/sequence/0", "timestamp": "2",
+                 "changed_variables": {"b": 2}}
+            ]}
+        });
+        let vars = &summarize_run(&trace)["vars"]["sequence/0/repeat/sequence/0"];
+        assert_eq!(vars["a"], "1");
+        assert_eq!(vars["b"], "2");
+    }
+
+    #[test]
+    fn false_repeat_while_condition_is_reported() {
+        let trace = json!({
+            "trace": {"sequence/0/repeat/while/0": [
+                {"path": "sequence/0/repeat/while/0", "timestamp": "1",
+                 "result": {"result": false}}
+            ]}
+        });
+        assert_eq!(
+            summarize_run(&trace)["false_conditions"],
+            json!(["sequence/0/repeat/while/0"])
+        );
     }
 }

@@ -83,24 +83,33 @@ pub async fn call(
 
     let entity_ids = data.get("entity_id").cloned();
     let result = client.call_service(domain, service_name, data).await?;
-    // HA answers `[]` (success) for a typo'd entity_id; say so on stderr.
-    if result.as_array().is_some_and(Vec::is_empty) {
-        warn_missing_entities(client, entity_ids.as_ref()).await;
+    // HA silently ignores a typo'd entity_id; say so on stderr.
+    for id in ids_to_check(entity_ids.as_ref(), &result) {
+        if let Err(AppError::Http { status: 404, .. }) = client.get_state(&id).await {
+            eprintln!("warning: entity {id} does not exist; the call changed nothing for it");
+        }
     }
     format_output(&json!({ "success": true, "result": result }), mode)
 }
 
-async fn warn_missing_entities(client: &HaClient, ids: Option<&serde_json::Value>) {
+/// Targeted ids that are absent from the changed states HA returned.
+/// An unchanged-but-real entity is also absent; the caller's 404 check sorts those out.
+fn ids_to_check(ids: Option<&serde_json::Value>, result: &serde_json::Value) -> Vec<String> {
     let ids: Vec<&str> = match ids {
         Some(serde_json::Value::String(s)) => s.split(',').map(str::trim).collect(),
         Some(serde_json::Value::Array(a)) => a.iter().filter_map(|v| v.as_str()).collect(),
-        _ => return,
+        _ => return Vec::new(),
     };
-    for id in ids {
-        if let Err(AppError::Http { status: 404, .. }) = client.get_state(id).await {
-            eprintln!("warning: entity {id} does not exist; the call changed nothing");
-        }
-    }
+    let changed: Vec<&str> = result
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s["entity_id"].as_str())
+        .collect();
+    ids.into_iter()
+        .filter(|id| !matches!(*id, "all" | "none" | "") && !changed.contains(id))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Pick the service data from the positional argument or `--data`.
@@ -169,5 +178,15 @@ mod tests {
     #[test]
     fn data_given_twice_is_rejected() {
         assert!(data_arg("light.turn_on", &["{}"], Some("{}")).is_err());
+    }
+    #[test]
+    fn only_ids_missing_from_the_result_are_checked() {
+        let ids = json!(["light.a", "light.typo", "all"]);
+        let result = json!([{"entity_id": "light.a", "state": "on"}]);
+        assert_eq!(ids_to_check(Some(&ids), &result), vec!["light.typo"]);
+        assert_eq!(
+            ids_to_check(Some(&json!("none, light.b")), &json!([])),
+            vec!["light.b"]
+        );
     }
 }
