@@ -346,7 +346,8 @@ fn unbalanced_expression(content: &str) -> Option<(usize, &'static str)> {
         } else if c == b'{' && (next == Some(b'%') || next == Some(b'#')) {
             // Skip a statement or comment block, keeping the line count.
             let close = if next == Some(b'%') { "%}" } else { "#}" };
-            let end = content[i..].find(close).map_or(b.len(), |e| i + e + 1);
+            // Unclosed opener (e.g. `{#` in a YAML comment): skip just the opener.
+            let end = content[i..].find(close).map_or(i + 1, |e| i + e + 1);
             line += b[i..end].iter().filter(|&&x| x == b'\n').count();
             i = end;
         } else if c == b'{' && next == Some(b'{') {
@@ -1188,6 +1189,15 @@ mod tests {
         let mut findings = Vec::new();
         check_jinja_templates("t.yaml", "a: {# old: {{ x #}\nb: {{ 1 }}\n", &mut findings);
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn stray_comment_opener_does_not_hide_later_errors() {
+        let mut findings = Vec::new();
+        let content = "# see {# in docs\nb: {{ states('x') }\n";
+        check_jinja_templates("t.yaml", content, &mut findings);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].line, Some(2));
     }
 
     #[test]
