@@ -10,6 +10,7 @@ use std::time::Duration;
 pub struct HaClient {
     client: Client,
     base_url: String,
+    verbose: bool,
 }
 
 impl HaClient {
@@ -32,7 +33,22 @@ impl HaClient {
         Ok(Self {
             client,
             base_url: auth.url.clone(),
+            verbose: false,
         })
+    }
+
+    /// Echo each traced request URL to stderr. History and logbook build a time
+    /// window that is invisible in their output, so a wrong window looks exactly
+    /// like an entity with no data.
+    pub fn verbose(mut self, on: bool) -> Self {
+        self.verbose = on;
+        self
+    }
+
+    fn trace(&self, req: &reqwest::Request) {
+        if self.verbose {
+            eprintln!("GET {}", req.url());
+        }
     }
 
     /// Check response status and return an appropriate error for non-success responses.
@@ -151,27 +167,38 @@ impl HaClient {
         entity_id: &str,
         hours: u32,
     ) -> Result<Vec<Vec<Value>>, AppError> {
-        let start = chrono_offset(hours)?;
+        // Timestamps need an explicit UTC suffix (HA reads naive ones as server-local
+        // time, which can put the window in the future), and end_time must be sent or
+        // HA silently caps the window at one day after start.
+        let start = format!("{}Z", chrono_offset(hours)?);
+        let end = format!("{}Z", chrono_offset(0)?);
         let url = format!("{}/api/history/period/{start}", self.base_url);
-        let resp = self
+        let req = self
             .client
             .get(&url)
-            .query(&[("filter_entity_id", entity_id), ("minimal_response", "")])
-            .send()
-            .await?;
+            .query(&[
+                ("filter_entity_id", entity_id),
+                ("end_time", end.as_str()),
+                ("minimal_response", ""),
+            ])
+            .build()?;
+        self.trace(&req);
+        let resp = self.client.execute(req).await?;
         let resp = self.check_response(resp).await?;
         resp.json().await.map_err(Into::into)
     }
 
     pub async fn get_logbook(&self, entity_id: &str, hours: u32) -> Result<Vec<Value>, AppError> {
-        let start = chrono_offset(hours)?;
+        let start = format!("{}Z", chrono_offset(hours)?);
+        let end = format!("{}Z", chrono_offset(0)?);
         let url = format!("{}/api/logbook/{start}", self.base_url);
-        let resp = self
+        let req = self
             .client
             .get(&url)
-            .query(&[("entity", entity_id)])
-            .send()
-            .await?;
+            .query(&[("entity", entity_id), ("end_time", end.as_str())])
+            .build()?;
+        self.trace(&req);
+        let resp = self.client.execute(req).await?;
         let resp = self.check_response(resp).await?;
         resp.json().await.map_err(Into::into)
     }
@@ -231,6 +258,31 @@ fn chrono_offset(hours: u32) -> Result<String, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: the history window must be pinned at both ends and in UTC.
+    /// Without the Z suffix HA reads the timestamp as server-local time; without
+    /// end_time it caps the window at one day after start. Either one silently
+    /// returns an empty history for entities that have plenty of recorded data.
+    #[tokio::test]
+    async fn get_history_sends_utc_start_and_end() {
+        let server = httpmock::MockServer::start_async().await;
+        let mock = server
+            .mock_async(|when, then| {
+                when.path_matches(regex::Regex::new(r"^/api/history/period/.*Z$").unwrap())
+                    .query_param("filter_entity_id", "sensor.temp")
+                    .query_param_exists("end_time");
+                then.status(200).json_body(serde_json::json!([[]]));
+            })
+            .await;
+
+        let client = HaClient::new(&AuthConfig {
+            url: server.base_url(),
+            token: "t".into(),
+        })
+        .unwrap();
+        client.get_history("sensor.temp", 168).await.unwrap();
+        mock.assert_async().await;
+    }
 
     #[test]
     fn services_to_map_transforms_correctly() {

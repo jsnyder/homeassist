@@ -72,7 +72,7 @@ homeassist inspect                                   # System health audit
 | `config reload [component]` | Reload automations, scripts, scenes, or all |
 | `config entries list` / `reload <entry_id>` | Integration config entries: id, domain, title, state, reason (`--domain`) |
 | `config core get` / `set` | Core config; `set --latitude --longitude --radius` moves the home location |
-| `history get <id>` | Entity state history (`--hours`) |
+| `history get <id>` | Entity state history, one flat list (`--hours`, `--changes` for state changes only) |
 | `logs errors` | System log entries (`--tail`, `--pattern`) |
 | `logbook get <id>` | Entity event timeline |
 | `events fire <type>` | Fire a custom event |
@@ -101,7 +101,8 @@ homeassist auto-detects the best output mode:
 - **Piped/scripted** → JSON
 
 Override with `--human`, `--compact`, or `--no-compact`. Use `--limit N` to cap
-entity lists in any output mode.
+entity lists in any output mode. `--verbose` echoes the resolved
+`history` and `logbook` request URLs to stderr, which shows the time window they use.
 
 ## Deployment Validation
 

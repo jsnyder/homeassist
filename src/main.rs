@@ -41,6 +41,10 @@ pub struct Cli {
     #[arg(long)]
     limit: Option<usize>,
 
+    /// Echo history/logbook request URLs to stderr (shows their time window)
+    #[arg(short = 'v', long)]
+    verbose: bool,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -298,6 +302,9 @@ enum HistoryAction {
         /// Hours of history (default: 24)
         #[arg(long, default_value = "24")]
         hours: u32,
+        /// Only rows where the state changed
+        #[arg(long)]
+        changes: bool,
     },
 }
 
@@ -447,8 +454,9 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
         _ => {}
     }
 
+    let cli_limit = cli.limit;
     let auth_config = auth::resolve_auth(cli.url.as_deref(), cli.token.as_deref())?;
-    let client = client::HaClient::new(&auth_config)?;
+    let client = client::HaClient::new(&auth_config)?.verbose(cli.verbose);
 
     let output = match cli.command {
         Commands::Entities { action } => match action {
@@ -545,8 +553,14 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             },
         },
         Commands::History { action } => match action {
-            HistoryAction::Get { entity_id, hours } => {
-                commands::history::get(&client, &entity_id, hours, mode, limit).await?
+            HistoryAction::Get {
+                entity_id,
+                hours,
+                changes,
+            } => {
+                // --changes asks for every change; only an explicit --limit caps it.
+                let limit = if changes { cli_limit } else { limit };
+                commands::history::get(&client, &entity_id, hours, changes, mode, limit).await?
             }
         },
         Commands::Logs { action } => match action {
@@ -699,7 +713,9 @@ CONFIG OPERATIONS:
   homeassist config core set [--latitude X] [--longitude Y] [--radius M]
 
 HISTORY:
-  homeassist history get <entity_id> [--hours 24]
+  homeassist history get <entity_id> [--hours 24] [--changes]
+  (last_changed resets on HA restart for restored entities; use history, not
+   entities get, to answer \"when did X last change\")
 
 LOGS:
   homeassist logs errors [--tail 50] [--pattern \"zigbee\"]
@@ -758,6 +774,7 @@ WEBSOCKET (any HA websocket command):
   homeassist ws trace/list --data '{{\"domain\":\"automation\"}}'
 
 OUTPUT: JSON default, --human for readable, --compact for LLM token savings
+        --verbose echoes history/logbook request URLs to stderr
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags
 "
     );
