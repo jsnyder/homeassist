@@ -42,9 +42,12 @@ pub async fn get(
     mode: OutputMode,
     limit: Option<usize>,
 ) -> Result<String, AppError> {
-    let history = rows(client.get_history(entity_id, hours).await?, changes);
+    let mut history = rows(client.get_history(entity_id, hours).await?, changes);
 
     if mode != OutputMode::Compact {
+        if let Some(cap) = limit {
+            history.truncate(cap);
+        }
         return format_output(
             &json!({ "entity_id": entity_id, "hours": hours, "history": history }),
             mode,
@@ -139,5 +142,30 @@ mod tests {
         assert!(result.contains("max=42.0"));
         assert!(result.contains("avg=42.0"));
         assert!(result.contains("samples=1"));
+    }
+
+    #[tokio::test]
+    async fn limit_applies_to_json_output() {
+        let server = httpmock::MockServer::start_async().await;
+        server
+            .mock_async(|when, then| {
+                when.path_matches(regex::Regex::new("^/api/history/period/").unwrap());
+                then.status(200).json_body(json!([[
+                    {"state": "a", "last_changed": "1"},
+                    {"state": "b", "last_changed": "2"},
+                    {"state": "c", "last_changed": "3"}
+                ]]));
+            })
+            .await;
+        let client = HaClient::new(&crate::auth::AuthConfig {
+            url: server.base_url(),
+            token: "t".into(),
+        })
+        .unwrap();
+        let out = get(&client, "x.y", 1, false, OutputMode::Json, Some(1))
+            .await
+            .unwrap();
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["history"].as_array().unwrap().len(), 1, "{out}");
     }
 }

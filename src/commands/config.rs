@@ -86,7 +86,15 @@ pub async fn entries_list(
 ) -> Result<String, AppError> {
     let filter = domain.map_or_else(|| json!({}), |d| json!({ "domain": d }));
     let entries = ws::call(base_url, token, "config_entries/get", filter).await?;
-    let rows: Vec<Value> = entries
+    render_entries(&entries, mode, limit)
+}
+
+fn render_entries(
+    entries: &Value,
+    mode: OutputMode,
+    limit: Option<usize>,
+) -> Result<String, AppError> {
+    let mut rows: Vec<Value> = entries
         .as_array()
         .into_iter()
         .flatten()
@@ -100,30 +108,25 @@ pub async fn entries_list(
             })
         })
         .collect();
-    if mode == OutputMode::Compact {
-        let s = |v: &Value| v.as_str().unwrap_or("").to_string();
-        let cap = limit.unwrap_or(rows.len());
-        let mut lines: Vec<String> = rows
-            .iter()
-            .take(cap)
-            .map(|r| {
-                [
-                    &r["entry_id"],
-                    &r["domain"],
-                    &r["title"],
-                    &r["state"],
-                    &r["reason"],
-                ]
-                .map(s)
-                .join("\t")
-            })
-            .collect();
-        if rows.len() > cap {
-            lines.push(format!("[+{} more]", rows.len() - cap));
-        }
-        return Ok(lines.join("\n"));
+    let total = rows.len();
+    rows.truncate(limit.unwrap_or(total));
+    if mode != OutputMode::Compact {
+        return format_output(&Value::Array(rows), mode);
     }
-    format_output(&Value::Array(rows), mode)
+    // Titles are user text; a tab or newline would break the row.
+    let s = |v: &Value| v.as_str().unwrap_or("").replace(['\t', '\n', '\r'], " ");
+    let mut lines: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            ["entry_id", "domain", "title", "state", "reason"]
+                .map(|k| s(&r[k]))
+                .join("\t")
+        })
+        .collect();
+    if total > rows.len() {
+        lines.push(format!("[+{} more]", total - rows.len()));
+    }
+    Ok(lines.join("\n"))
 }
 
 pub async fn entries_reload(
@@ -131,14 +134,13 @@ pub async fn entries_reload(
     entry_id: &str,
     mode: OutputMode,
 ) -> Result<String, AppError> {
-    client
-        .call_service(
-            "homeassistant",
-            "reload_config_entry",
-            json!({ "entry_id": entry_id }),
-        )
-        .await?;
-    format_output(&json!({ "success": true, "reloaded": entry_id }), mode)
+    // The REST reload fails when the entry can't reload and says if a restart is needed;
+    // the homeassistant.reload_config_entry service reports neither.
+    let result = client.reload_config_entry(entry_id).await?;
+    format_output(
+        &json!({ "success": true, "reloaded": entry_id, "require_restart": result["require_restart"] }),
+        mode,
+    )
 }
 
 #[cfg(test)]
@@ -160,5 +162,48 @@ mod tests {
     #[test]
     fn core_update_with_nothing_to_set_is_an_error() {
         assert!(core_update(None, None, None).is_err());
+    }
+
+    fn entries() -> Value {
+        json!([
+            {"entry_id": "a", "domain": "hue", "title": "Hall\tway\nlights", "state": "loaded", "reason": null},
+            {"entry_id": "b", "domain": "zha", "title": "ZHA", "state": "setup_retry", "reason": "timeout"}
+        ])
+    }
+
+    #[test]
+    fn compact_entry_rows_keep_five_fields() {
+        let out = render_entries(&entries(), OutputMode::Compact, None).unwrap();
+        let first = out.lines().next().unwrap();
+        assert_eq!(first.split('\t').count(), 5, "{first:?}");
+    }
+
+    #[test]
+    fn limit_applies_to_json_output() {
+        let out = render_entries(&entries(), OutputMode::Json, Some(1)).unwrap();
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v.as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn reload_reports_require_restart() {
+        let server = httpmock::MockServer::start_async().await;
+        let mock = server
+            .mock_async(|when, then| {
+                when.method("POST")
+                    .path("/api/config/config_entries/entry/abc/reload");
+                then.status(200).json_body(json!({"require_restart": true}));
+            })
+            .await;
+        let client = HaClient::new(&crate::auth::AuthConfig {
+            url: server.base_url(),
+            token: "t".into(),
+        })
+        .unwrap();
+        let out = entries_reload(&client, "abc", OutputMode::Json)
+            .await
+            .unwrap();
+        mock.assert_async().await;
+        assert!(out.contains("\"require_restart\": true"), "{out}");
     }
 }
