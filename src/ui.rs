@@ -161,7 +161,10 @@ pub fn truncate(s: &str, max: usize) -> String {
 
 /// Extract filename from a path string.
 pub fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(path)
 }
 
 /// Color a state value based on its meaning.
@@ -200,10 +203,15 @@ pub fn entity_table(entities: &[serde_json::Value], title: &str, s: &Style) -> S
         .collect();
 
     // Column widths (capped)
-    let id_w = rows.iter().map(|r| r.0.len()).max().unwrap_or(10).min(50);
+    let id_w = rows
+        .iter()
+        .map(|r| r.0.chars().count())
+        .max()
+        .unwrap_or(10)
+        .min(50);
     let st_w = rows
         .iter()
-        .map(|r| r.1.len())
+        .map(|r| r.1.chars().count())
         .max()
         .unwrap_or(5)
         .clamp(5, 14);

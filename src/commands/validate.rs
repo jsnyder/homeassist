@@ -211,34 +211,23 @@ fn find_yaml_files(path: &Path) -> Result<Vec<String>, AppError> {
         return Ok(files);
     }
 
-    let pattern = format!("{}/**/*.yaml", path.display());
-    for p in glob::glob(&pattern)
-        .map_err(|e| AppError::Other(format!("Invalid glob pattern: {e}")))?
-        .flatten()
-    {
-        let s = p.to_string_lossy().to_string();
-        // Skip archive/backup/versioned files
-        if s.contains("/archive/")
-            || s.contains("/.git/")
-            || s.contains("_backup")
-            || s.ends_with(".disabled")
+    // Dot-dirs (.git, .storage, .esphome, worktrees) are never HA config.
+    let opts = glob::MatchOptions {
+        require_literal_leading_dot: true,
+        ..Default::default()
+    };
+    for ext in ["yaml", "yml"] {
+        let pattern = format!("{}/**/*.{ext}", path.display());
+        for p in glob::glob_with(&pattern, opts)
+            .map_err(|e| AppError::Other(format!("Invalid glob pattern: {e}")))?
+            .flatten()
         {
-            continue;
+            let s = p.to_string_lossy().to_string();
+            if s.contains("/archive/") || s.contains("/backups/") || s.contains("_backup") {
+                continue;
+            }
+            files.push(s);
         }
-        files.push(s);
-    }
-
-    // Also check .yml files
-    let pattern_yml = format!("{}/**/*.yml", path.display());
-    for p in glob::glob(&pattern_yml)
-        .map_err(|e| AppError::Other(format!("Invalid glob pattern: {e}")))?
-        .flatten()
-    {
-        let s = p.to_string_lossy().to_string();
-        if s.contains("/archive/") || s.contains("/.git/") || s.ends_with(".disabled") {
-            continue;
-        }
-        files.push(s);
     }
 
     Ok(files)
@@ -1126,6 +1115,29 @@ mod tests {
 
     fn parse_yaml(content: &str) -> serde_yaml::Value {
         serde_yaml::from_str(content).unwrap()
+    }
+
+    #[test]
+    fn find_yaml_files_skips_hidden_and_backup_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        for f in [
+            "a.yaml",
+            "b.yml",
+            ".esphome/x.yaml",
+            "backups/old.yaml",
+            "pkg/c.yaml",
+        ] {
+            let p = dir.path().join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "x: 1\n").unwrap();
+        }
+        let mut found: Vec<String> = find_yaml_files(dir.path())
+            .unwrap()
+            .iter()
+            .map(|f| f.rsplit('/').next().unwrap().to_string())
+            .collect();
+        found.sort();
+        assert_eq!(found, ["a.yaml", "b.yml", "c.yaml"]);
     }
 
     #[test]

@@ -39,9 +39,10 @@ pub async fn entity(
     let interval = Duration::from_secs(interval_secs as u64);
 
     loop {
-        tokio::time::sleep(interval).await;
+        let remaining = timeout.saturating_sub(start.elapsed());
+        tokio::time::sleep(interval.min(remaining)).await;
 
-        if start.elapsed() > timeout {
+        if start.elapsed() >= timeout {
             return format_output(
                 &json!({
                     "entity_id": entity_id,

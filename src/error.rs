@@ -61,7 +61,12 @@ impl AppError {
             AppError::MissingUrl => "CONFIG_ERROR",
             AppError::MissingToken => "AUTH_FAILED",
             AppError::InsecurePermissions { .. } => "AUTH_FAILED",
-            AppError::Http { .. } | AppError::Connection(_) => "CONNECTION_FAILED",
+            AppError::Http { status: 404, .. } => "NOT_FOUND",
+            AppError::Http {
+                status: 401 | 403, ..
+            } => "AUTH_FAILED",
+            AppError::Http { .. } => "HTTP_ERROR",
+            AppError::Connection(_) => "CONNECTION_FAILED",
             AppError::JsonParse { .. } => "JSON_PARSE_ERROR",
             AppError::InvalidServiceFormat { .. } => "INVALID_SERVICE",
             AppError::InvalidReloadComponent { .. } => "INVALID_COMPONENT",
@@ -122,7 +127,7 @@ mod tests {
                 message: "not found".into()
             }
             .code(),
-            "CONNECTION_FAILED"
+            "NOT_FOUND"
         );
         assert_eq!(
             AppError::InvalidServiceFormat {
@@ -143,6 +148,17 @@ mod tests {
         assert!(json.contains("HA_URL"));
         // Optional fields should be absent
         assert!(!json.contains("entity_id"));
+    }
+
+    #[test]
+    fn http_error_codes_reflect_status() {
+        let http = |status| AppError::Http {
+            status,
+            message: String::new(),
+        };
+        assert_eq!(http(404).code(), "NOT_FOUND");
+        assert_eq!(http(401).code(), "AUTH_FAILED");
+        assert_eq!(http(500).code(), "HTTP_ERROR");
     }
 
     #[test]

@@ -171,22 +171,29 @@ struct DashboardTemplate {
     template: String,
 }
 
-fn load_dashboard_config(path: Option<&str>) -> Option<DashboardConfig> {
-    let candidates = if let Some(p) = path {
-        vec![p.to_string()]
-    } else {
-        let home = std::env::var("HOME").unwrap_or_default();
-        vec![
-            ".homeassist-dashboard.yaml".to_string(),
-            format!("{home}/.config/homeassist/dashboard.yaml"),
-        ]
+/// An explicit `--dashboard` must load; default locations are optional, but a
+/// file that exists and doesn't parse is still an error.
+fn load_dashboard_config(path: Option<&str>) -> Result<Option<DashboardConfig>, AppError> {
+    let parse = |p: &str, content: String| {
+        serde_yaml::from_str(&content)
+            .map(Some)
+            .map_err(|e| AppError::Other(format!("dashboard {p}: {e}")))
     };
-    for candidate in candidates {
+    if let Some(p) = path {
+        let content = std::fs::read_to_string(p)
+            .map_err(|e| AppError::Other(format!("dashboard {p}: {e}")))?;
+        return parse(p, content);
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    for candidate in [
+        ".homeassist-dashboard.yaml".to_string(),
+        format!("{home}/.config/homeassist/dashboard.yaml"),
+    ] {
         if let Ok(content) = std::fs::read_to_string(&candidate) {
-            return serde_yaml::from_str(&content).ok();
+            return parse(&candidate, content);
         }
     }
-    None
+    Ok(None)
 }
 
 // ── Section formatting (standalone, testable) ───────────────────────
@@ -489,7 +496,7 @@ pub async fn status(
     };
 
     // Dashboard sections
-    if let Some(config) = load_dashboard_config(dashboard) {
+    if let Some(config) = load_dashboard_config(dashboard)? {
         // Build entity lookup map
         let state_map: HashMap<&str, &Value> = states
             .iter()
@@ -700,9 +707,8 @@ sections:
     }
 
     #[test]
-    fn load_dashboard_config_returns_none_for_missing() {
-        let result = load_dashboard_config(Some("/nonexistent/path.yaml"));
-        assert!(result.is_none());
+    fn explicit_missing_dashboard_is_an_error() {
+        assert!(load_dashboard_config(Some("/nonexistent/path.yaml")).is_err());
     }
 
     #[test]

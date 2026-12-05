@@ -3,8 +3,9 @@ use crate::error::AppError;
 use crate::output::{OutputMode, format_output};
 use serde_json::{Value, json};
 
-/// Show entities that changed state in the last N hours.
-/// Compares current state with the first recorded state in the history window.
+/// Show entities whose `last_changed` falls in the last N hours, with their
+/// current state. No history lookup: an entity that changed and changed back
+/// is listed, and the previous state isn't shown (use `history get` for that).
 pub async fn since(
     client: &HaClient,
     hours: u32,

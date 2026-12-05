@@ -13,9 +13,12 @@ pub fn resolve_auth(
     url_flag: Option<&str>,
     token_flag: Option<&str>,
 ) -> Result<AuthConfig, AppError> {
+    // Empty or whitespace-only values count as missing, like the files do.
+    let nonblank = |v: String| (!v.trim().is_empty()).then_some(v);
     let url = url_flag
         .map(String::from)
-        .or_else(|| std::env::var("HA_URL").ok());
+        .or_else(|| std::env::var("HA_URL").ok())
+        .and_then(nonblank);
     let url = match url {
         Some(u) => u,
         None => read_token_file("~/.ha_url", false)?.ok_or(AppError::MissingUrl)?,
@@ -23,7 +26,8 @@ pub fn resolve_auth(
 
     let token = token_flag
         .map(String::from)
-        .or_else(|| std::env::var("HA_TOKEN").ok());
+        .or_else(|| std::env::var("HA_TOKEN").ok())
+        .and_then(nonblank);
     let token = match token {
         Some(t) => t,
         None => read_token_file("~/.ha_token", true)?.ok_or(AppError::MissingToken)?,
@@ -57,14 +61,16 @@ fn read_token_file(path: &str, check_perms: bool) -> Result<Option<String>, AppE
     #[cfg(unix)]
     if check_perms {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(metadata) = fs::metadata(&expanded) {
-            let mode = metadata.permissions().mode() & 0o777;
-            if mode & 0o077 != 0 {
-                return Err(AppError::InsecurePermissions {
-                    path: path.to_string(),
-                    mode,
-                });
-            }
+        let mode = fs::metadata(&expanded)
+            .map_err(|e| AppError::Other(format!("cannot stat {path}: {e}")))?
+            .permissions()
+            .mode()
+            & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(AppError::InsecurePermissions {
+                path: path.to_string(),
+                mode,
+            });
         }
     }
 
@@ -102,6 +108,14 @@ mod tests {
         let auth = resolve_auth(Some("http://ha.local:8123"), Some("test-token")).unwrap();
         assert_eq!(auth.url, "http://ha.local:8123");
         assert_eq!(auth.token, "test-token");
+    }
+
+    #[test]
+    fn resolve_auth_rejects_empty_flags() {
+        let err = resolve_auth(Some("  "), Some("tok")).unwrap_err();
+        assert_eq!(err.code(), "CONFIG_ERROR");
+        let err = resolve_auth(Some("http://ha:8123"), Some("")).unwrap_err();
+        assert_eq!(err.code(), "AUTH_FAILED");
     }
 
     #[test]

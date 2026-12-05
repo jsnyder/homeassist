@@ -8,7 +8,7 @@
 TOOL_INPUT="${1:-}"
 
 # Check if the command looks like a deploy/reload action
-if echo "$TOOL_INPUT" | grep -qiE '(config reload|ha.restart|homeassist.*reload)'; then
+if printf '%s\n' "$TOOL_INPUT" | grep -qiE '(config reload|ha.restart|homeassist.*reload)'; then
     # Check if config was already validated in this session
     if [ -z "${HA_CONFIG_CHECKED:-}" ]; then
         echo "ADVISORY: Detected config reload/restart. Run 'homeassist config check' first to validate."

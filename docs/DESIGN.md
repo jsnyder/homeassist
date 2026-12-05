@@ -98,7 +98,7 @@ Rules:
 | `validate` | <20/finding | `severity\tfile:line\tmessage` |
 | `verify` | <50 | Pass/fail summary |
 | `services list` | ~3/service | `domain.service` per line |
-| `services call` | <10 | `ok\tentity_id` |
+| `services call` | <30 | Single-line JSON `{"result":[...],"success":true}` |
 | `config check` | <20 | `ok` or `error: message` |
 | `templates render` | varies | Raw string |
 

@@ -86,7 +86,7 @@ homeassist inspect                                   # System health audit
 | `diff` | Entities that changed state recently |
 | `watch <id>` | Watch entity for state changes |
 | `inspect` | Audit system health |
-| `validate [path]` | Validate HA YAML config files (`--check-entities`, `--check-registry`) |
+| `validate [path]` | Validate HA YAML config files, skipping dot-dirs, `archive/`, `backups/` (`--check-entities`, `--check-registry`, `--check-services`) |
 | `verify` | Post-deploy health verification |
 | `stats` | System status overview (`--dashboard`, `--init`) |
 | `health` | Server connection status |
@@ -102,8 +102,8 @@ homeassist auto-detects the best output mode:
 - **Piped/scripted** → JSON
 
 Override with `--human`, `--compact`, or `--no-compact`. Use `--limit N` to cap
-entity lists in any output mode. `--verbose` echoes each resolved
-request URL to stderr, which shows the time window `history` and `logbook` use.
+entity lists in any output mode. `--verbose` echoes the `history` and
+`logbook` request URLs to stderr, which shows the time window they use.
 
 ## Deployment Validation
 

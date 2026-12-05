@@ -79,9 +79,11 @@ pub async fn scripts_list(
 }
 
 fn validate_script_id(entity_id: &str) -> Result<&str, AppError> {
+    // script.reload/turn_on/turn_off/toggle are built-in services, not scripts.
     entity_id
         .strip_prefix("script.")
         .filter(|name| !name.is_empty())
+        .filter(|name| !matches!(*name, "reload" | "turn_on" | "turn_off" | "toggle"))
         .ok_or_else(|| {
             AppError::Other(format!(
                 "Invalid script entity ID: \"{entity_id}\". Expected format: script.<name>"
@@ -128,6 +130,18 @@ mod tests {
             validate_script_id("script.morning_routine").unwrap(),
             "morning_routine"
         );
+    }
+
+    #[test]
+    fn validate_script_id_rejects_builtin_script_services() {
+        for s in [
+            "script.reload",
+            "script.turn_on",
+            "script.turn_off",
+            "script.toggle",
+        ] {
+            assert!(validate_script_id(s).is_err(), "{s}");
+        }
     }
 
     #[test]
