@@ -97,6 +97,14 @@ where
     }
 
     eprint!("\x1b[?25l"); // hide cursor
+    // Restores the cursor on every exit, including a panic unwinding through here.
+    struct ShowCursor;
+    impl Drop for ShowCursor {
+        fn drop(&mut self) {
+            eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
+        }
+    }
+    let _cursor = ShowCursor;
 
     let running = Arc::new(AtomicBool::new(true));
     let r = running.clone();
@@ -116,8 +124,6 @@ where
 
     running.store(false, Ordering::Relaxed);
     let _ = task.await;
-    eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
-
     result
 }
 
