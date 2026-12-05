@@ -102,8 +102,8 @@ homeassist auto-detects the best output mode:
 - **Piped/scripted** → JSON
 
 Override with `--human`, `--compact`, or `--no-compact`. Use `--limit N` to cap
-entity lists in any output mode. `--verbose` echoes each resolved
-request URL to stderr, which shows the time window `history` and `logbook` use.
+entity lists in any output mode. `--verbose` echoes the resolved
+`history` and `logbook` request URLs to stderr, which shows the time window they use.
 
 ## Deployment Validation
 
