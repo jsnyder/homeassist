@@ -319,6 +319,8 @@ enum LogAction {
         #[arg(long)]
         pattern: Option<String>,
     },
+    /// Clear the system log (system_log.clear), e.g. before a test run
+    Clear,
 }
 
 #[derive(Subcommand)]
@@ -575,6 +577,7 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
                 )
                 .await?
             }
+            LogAction::Clear => commands::logs::clear(&client, mode).await?,
         },
         Commands::Logbook { action } => match action {
             LogbookAction::Get { entity_id, hours } => {
@@ -718,7 +721,8 @@ HISTORY:
    entities get, to answer \"when did X last change\")
 
 LOGS:
-  homeassist logs errors [--tail 50] [--pattern \"zigbee\"]
+  homeassist logs errors [--tail 50] [--pattern \"zigbee\"]   # [Nx, last <time>] per entry
+  homeassist logs clear
 
 LOGBOOK:
   homeassist logbook get <entity_id> [--hours 24]

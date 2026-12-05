@@ -22,10 +22,18 @@ fn format_log_entry(entry: &Value) -> String {
     };
     let count = entry.get("count").and_then(|v| v.as_u64()).unwrap_or(1);
 
+    // `timestamp` is the most recent occurrence; it answers "still happening?".
+    let mut tags = Vec::new();
     if count > 1 {
-        format!("{level} ({name}) [{count}x]: {message}")
-    } else {
+        tags.push(format!("{count}x"));
+    }
+    if let Some(ts) = entry.get("timestamp").and_then(Value::as_f64) {
+        tags.push(format!("last {}", crate::time::iso_utc(ts as u64)));
+    }
+    if tags.is_empty() {
         format!("{level} ({name}): {message}")
+    } else {
+        format!("{level} ({name}) [{}]: {message}", tags.join(", "))
     }
 }
 
@@ -73,6 +81,13 @@ pub async fn errors(
             mode,
         )
     }
+}
+
+pub async fn clear(client: &HaClient, mode: OutputMode) -> Result<String, AppError> {
+    client
+        .call_service("system_log", "clear", json!({}))
+        .await?;
+    format_output(&json!({ "success": true, "cleared": "system_log" }), mode)
 }
 
 async fn fetch_ws_logs(base_url: &str, token: &str) -> Result<Vec<Value>, AppError> {
@@ -145,6 +160,21 @@ mod tests {
 
         let line = format_log_entry(&entry);
         assert!(line.contains("7"), "Should show count when > 1");
+    }
+
+    #[test]
+    fn formats_ws_log_entry_with_last_occurrence() {
+        let entry = json!({
+            "name": "homeassistant.core",
+            "message": ["Something broke"],
+            "level": "ERROR",
+            "timestamp": 1710000000.5,
+            "count": 2,
+        });
+        assert_eq!(
+            format_log_entry(&entry),
+            "ERROR (homeassistant.core) [2x, last 2024-03-09T16:00:00Z]: Something broke"
+        );
     }
 
     #[test]
