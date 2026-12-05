@@ -113,11 +113,16 @@ mod tests {
     #[test]
     fn blank_flags_fall_through_to_env() {
         let _lock = ENV_LOCK.lock().unwrap();
+        let saved = ["HA_URL", "HA_TOKEN"].map(|k| (k, env::var_os(k)));
         unsafe { env::set_var("HA_URL", "http://env-ha:8123") };
         unsafe { env::set_var("HA_TOKEN", "env-token") };
         let auth = resolve_auth(Some("  "), Some(""));
-        unsafe { env::remove_var("HA_URL") };
-        unsafe { env::remove_var("HA_TOKEN") };
+        for (k, v) in saved {
+            match v {
+                Some(v) => unsafe { env::set_var(k, v) },
+                None => unsafe { env::remove_var(k) },
+            }
+        }
         let auth = auth.unwrap();
         assert_eq!(auth.url, "http://env-ha:8123");
         assert_eq!(auth.token, "env-token");

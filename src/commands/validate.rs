@@ -223,8 +223,12 @@ fn find_yaml_files(path: &Path) -> Result<Vec<String>, AppError> {
             .flatten()
         {
             // Skip rules apply below the root, not to the root the user chose.
-            let rel = format!("/{}", p.strip_prefix(path).unwrap_or(&p).display());
-            if rel.contains("/archive/") || rel.contains("/backups/") || rel.contains("_backup") {
+            // Components, not a "/" string match, so Windows paths skip too.
+            let skip = p.strip_prefix(path).unwrap_or(&p).components().any(|c| {
+                let c = c.as_os_str().to_string_lossy();
+                c == "archive" || c == "backups" || c.contains("_backup")
+            });
+            if skip {
                 continue;
             }
             files.push(p.to_string_lossy().to_string());
@@ -1136,7 +1140,13 @@ mod tests {
         let mut found: Vec<String> = find_yaml_files(dir.path())
             .unwrap()
             .iter()
-            .map(|f| f.rsplit('/').next().unwrap().to_string())
+            .map(|f| {
+                Path::new(f)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string()
+            })
             .collect();
         found.sort();
         assert_eq!(found, ["a.yaml", "b.yml", "c.yaml"]);
