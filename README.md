@@ -73,7 +73,8 @@ homeassist inspect                                   # System health audit
 | `config entries list` / `reload <entry_id>` | Integration config entries: id, domain, title, state, reason (`--domain`) |
 | `config core get` / `set` | Core config; `set --latitude --longitude --radius` moves the home location |
 | `history get <id>` | Entity state history, one flat list (`--hours`, `--changes` for state changes only) |
-| `logs errors` | System log entries (`--tail`, `--pattern`) |
+| `logs errors` | System log entries with count and last occurrence (`--tail`, `--pattern`) |
+| `logs clear` | Clear the system log (before a test run) |
 | `logbook get <id>` | Entity event timeline |
 | `events fire <type>` | Fire a custom event |
 | `automations list` | List all automations |
