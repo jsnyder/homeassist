@@ -165,6 +165,14 @@ enum Commands {
         #[arg(long)]
         init: bool,
     },
+    /// Send any websocket command and print its result (e.g. config_entries/get)
+    Ws {
+        /// Message type (e.g. trace/list, system_log/list)
+        msg_type: String,
+        /// Extra message fields as a JSON object
+        #[arg(long)]
+        data: Option<String>,
+    },
     /// Show LLM-optimized usage documentation
     Usage,
 }
@@ -520,6 +528,14 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
                 .await?
             }
         }
+        Commands::Ws { msg_type, data } => {
+            let data = match data {
+                Some(d) => validation::parse_json_object_option(&d, "data")?,
+                None => serde_json::json!({}),
+            };
+            let result = ws::call(&auth_config.url, &auth_config.token, &msg_type, data).await?;
+            output::format_output(&result, mode)?
+        }
         Commands::Usage | Commands::Completions { .. } | Commands::Validate { .. } => {
             unreachable!()
         }
@@ -609,6 +625,10 @@ HEALTH:
 STATS:
   homeassist stats
   homeassist stats --init > ~/.config/homeassist/dashboard.yaml
+
+WEBSOCKET (any HA websocket command):
+  homeassist ws config_entries/get
+  homeassist ws trace/list --data '{{\"domain\":\"automation\"}}'
 
 OUTPUT: JSON default, --human for readable, --compact for LLM token savings
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags

@@ -37,6 +37,10 @@ pub enum AppError {
     #[error("Authentication failed: {0}")]
     Auth(String),
 
+    /// A websocket command HA rejected; `code` is HA's own error code.
+    #[error("{message}")]
+    HaCommand { code: String, message: String },
+
     #[error("{0}")]
     Other(String),
 }
@@ -64,6 +68,7 @@ impl AppError {
             AppError::InvalidPattern(_) => "INVALID_PATTERN",
             AppError::Serialization(_) => "SERIALIZATION_ERROR",
             AppError::Auth(_) => "AUTH_FAILED",
+            AppError::HaCommand { code, .. } => code,
             AppError::Other(_) => "UNKNOWN_ERROR",
         }
     }
