@@ -112,6 +112,14 @@ impl HaClient {
             .await
     }
 
+    pub async fn reload_config_entry(&self, entry_id: &str) -> Result<Value, AppError> {
+        let path = format!(
+            "/config/config_entries/entry/{}/reload",
+            encode_path_segment(entry_id)
+        );
+        self.post(&path, &serde_json::json!({})).await
+    }
+
     pub async fn render_template(&self, template: &str) -> Result<String, AppError> {
         let body = serde_json::json!({ "template": template });
         self.post_text("/template", &body).await
