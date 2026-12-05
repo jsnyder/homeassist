@@ -86,9 +86,15 @@ Rules:
 | `automations list` | ~5/entity | `entity_id\tstate` |
 | `inspect` | <100 + ~5/problem | `total:N\tunavail:N\tunk:N` |
 | `history get` | <80 | `min:N\tmax:N\tavg:N\tlast:N\tunit:X\tsamples:N` |
+| `history get --changes` | ~8/change | `last_changed\tstate` per change, uncapped unless `--limit` |
 | `diff` | ~8/changed | `entity_id\told->new\ttime` |
 | `logbook get` | ~10/event | `time\tentity_id\tstate\tmessage` |
-| `logs errors` | ~15/entry | `LEVEL (component) [Nx]: message` |
+| `logs errors` | ~25/entry | `LEVEL (component) [Nx, last <iso>]: message` |
+| `logs clear` | <10 | Single-line JSON |
+| `automations/scripts traces` | ~60/run + vars | Single-line JSON array; values over 120 chars end in `...` |
+| `config entries list` | ~12/entry | `entry_id\tdomain\ttitle\tstate\treason`, `--limit` cap |
+| `config core get/set` | varies | Single-line JSON |
+| `ws <type>` | varies | HA's `result`, single-line JSON |
 | `validate` | <20/finding | `severity\tfile:line\tmessage` |
 | `verify` | <50 | Pass/fail summary |
 | `services list` | ~3/service | `domain.service` per line |
