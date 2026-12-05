@@ -18,3 +18,13 @@ cargo fmt -- --check   # Format check
 - Tests run with `--test-threads=1` if env var tests interfere (they currently don't)
 - Output system conventions documented in `docs/DESIGN.md`
 - `--limit` defaults to 50 in compact mode for entity lists
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on jsnyder/homeassist via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` + `docs/adr/` at the root, created lazily). See `docs/agents/domain.md`.
