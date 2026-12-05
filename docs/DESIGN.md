@@ -80,7 +80,7 @@ Rules:
 | Command | Budget | Format |
 |---------|--------|--------|
 | `health` | <30 tokens | `v2024.12.1\tconnected\tHome` |
-| `stats` | <100 sys + ~15/section | `sys\tv...\tconnected\tcomp:N` / `ent\ttotal:N\tunavail:N...` |
+| `stats` | <100 | `sys\tv...\tconnected\tcomp:N` / `ent\ttotal:N\tunavail:N...` |
 | `entities list` | ~5/entity | `entity_id\tstate` |
 | `entities get` | <50 | Single-line JSON |
 | `automations list` | ~5/entity | `entity_id\tstate` |
@@ -96,7 +96,7 @@ Rules:
 | `config core get/set` | varies | Single-line JSON |
 | `ws <type>` | varies | HA's `result`, single-line JSON |
 | `validate` | <20/finding | `severity\tfile:line\tmessage` |
-| `verify` | <50 | Pass/fail summary |
+| `verify` | <50 | Pass/fail summary; `automations\ton:N\toff:N\tunavail:N` |
 | `services list` | ~3/service | `domain.service` per line |
 | `services call` | <30 | Single-line JSON `{"result":[...],"success":true}` |
 | `config check` | <20 | `ok` or `error: message` |
@@ -197,7 +197,20 @@ These are never emitted in compact or JSON modes.
 All error output follows these rules:
 
 - **stderr only.** Errors never appear on stdout.
-- **Human-readable.** Plain English, no internal codes or struct dumps.
+- **Human-readable.** Plain English, no struct dumps. JSON/compact errors are
+  `{"error": "...", "code": "..."}` on stderr; agents branch on `code`:
+
+  | code | meaning |
+  |------|---------|
+  | `CONFIG_ERROR` | no URL, or token file permissions too open |
+  | `AUTH_FAILED` | no token, or HA rejected it (401/403, ws `auth_invalid`) |
+  | `NOT_FOUND` | HA answered 404 (entity, service, endpoint) |
+  | `HTTP_ERROR` | any other non-2xx from HA |
+  | `CONNECTION_FAILED` | HA unreachable |
+  | `INVALID_SERVICE` / `INVALID_COMPONENT` / `INVALID_PATTERN` | bad CLI input |
+  | HA's own code (`unknown_command`, `invalid_format`, ...) | websocket command rejected |
+  | `JSON_PARSE_ERROR` / `SERIALIZATION_ERROR` | bad JSON input or reply |
+  | `UNKNOWN_ERROR` | anything else |
 - **Suggest fixes.** When possible, include what the user should do next
   (e.g., "run `homeassist health` to check connectivity").
 - **No stack traces.** Backtraces are for `RUST_BACKTRACE=1`, never the
@@ -215,6 +228,6 @@ Things this CLI intentionally avoids:
 | Rainbow / gradient text | Color must carry meaning, not decoration |
 | Box-drawing characters | Wastes tokens, breaks in narrow terminals |
 | Emoji in data fields | Ambiguous width, breaks column alignment |
-| Progress bars / spinners | CLI calls are short; adds complexity for no benefit |
+| Progress bars | CLI calls are short; adds complexity for no benefit. (The one spinner draws on stderr, TTY only.) |
 | Verbose output by default | Wastes tokens; use `--human` for detail |
 | Pretty-printed JSON in compact | Defeats the purpose of compact mode |

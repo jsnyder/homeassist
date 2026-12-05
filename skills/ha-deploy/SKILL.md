@@ -40,14 +40,15 @@ Run after deploying and reloading HA:
 
 ```bash
 homeassist verify                              # Health check
+homeassist verify --no-compact > snapshot.json # Save baseline (JSON, before deploy)
 homeassist verify --baseline snapshot.json     # Compare against baseline
 ```
 
 ### What it checks
 - HA configuration validity
 - Entity counts (total, unavailable, unknown)
-- Automation states (on/off)
-- Baseline delta (did unavailable count increase?)
+- Automation states (on/off/unavailable)
+- Baseline delta (did unavailable or unknown grow by more than 5?)
 
 ## Full Deploy Workflow
 

@@ -17,8 +17,8 @@ pub fn resolve_auth(
     let nonblank = |v: String| (!v.trim().is_empty()).then_some(v);
     let url = url_flag
         .map(String::from)
-        .or_else(|| std::env::var("HA_URL").ok())
-        .and_then(nonblank);
+        .and_then(nonblank)
+        .or_else(|| std::env::var("HA_URL").ok().and_then(nonblank));
     let url = match url {
         Some(u) => u,
         None => read_token_file("~/.ha_url", false)?.ok_or(AppError::MissingUrl)?,
@@ -26,8 +26,8 @@ pub fn resolve_auth(
 
     let token = token_flag
         .map(String::from)
-        .or_else(|| std::env::var("HA_TOKEN").ok())
-        .and_then(nonblank);
+        .and_then(nonblank)
+        .or_else(|| std::env::var("HA_TOKEN").ok().and_then(nonblank));
     let token = match token {
         Some(t) => t,
         None => read_token_file("~/.ha_token", true)?.ok_or(AppError::MissingToken)?,
@@ -111,11 +111,16 @@ mod tests {
     }
 
     #[test]
-    fn resolve_auth_rejects_empty_flags() {
-        let err = resolve_auth(Some("  "), Some("tok")).unwrap_err();
-        assert_eq!(err.code(), "CONFIG_ERROR");
-        let err = resolve_auth(Some("http://ha:8123"), Some("")).unwrap_err();
-        assert_eq!(err.code(), "AUTH_FAILED");
+    fn blank_flags_fall_through_to_env() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        unsafe { env::set_var("HA_URL", "http://env-ha:8123") };
+        unsafe { env::set_var("HA_TOKEN", "env-token") };
+        let auth = resolve_auth(Some("  "), Some(""));
+        unsafe { env::remove_var("HA_URL") };
+        unsafe { env::remove_var("HA_TOKEN") };
+        let auth = auth.unwrap();
+        assert_eq!(auth.url, "http://env-ha:8123");
+        assert_eq!(auth.token, "env-token");
     }
 
     #[test]

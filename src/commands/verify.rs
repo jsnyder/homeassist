@@ -69,7 +69,7 @@ pub async fn check(
     let automations_on = count_state("on");
     let automations_off = count_state("off");
     // Unavailable automations usually mean broken YAML; don't fold them into "off".
-    let automations_broken = automations.len() - automations_on - automations_off;
+    let automations_unavailable = count_state("unavailable");
 
     // Check for HA config validity
     let config_valid = match client.check_config().await {
@@ -115,8 +115,8 @@ pub async fn check(
             total, unavailable, unknown
         ));
         lines.push(format!(
-            "automations:{} on, {} off, {} unavailable",
-            automations_on, automations_off, automations_broken
+            "automations\ton:{}\toff:{}\tunavail:{}",
+            automations_on, automations_off, automations_unavailable
         ));
         lines.push(format!(
             "config:{}",
@@ -199,7 +199,7 @@ pub async fn check(
                     automations_off,
                     s.dim,
                     s.reset,
-                    automations_broken,
+                    automations_unavailable,
                     s.dim,
                     s.reset,
                     automations.len()
@@ -247,7 +247,7 @@ pub async fn check(
             "automations": {
                 "on": automations_on,
                 "off": automations_off,
-                "unavailable": automations_broken,
+                "unavailable": automations_unavailable,
                 "total": automations.len(),
             },
             "snapshot": snapshot,
@@ -286,6 +286,8 @@ fn load_and_compare_baseline(
     let bad = |why: String| AppError::Other(format!("baseline {path}: {why}"));
     let content = std::fs::read_to_string(path).map_err(|e| bad(e.to_string()))?;
     let baseline: Value = serde_json::from_str(&content).map_err(|e| bad(e.to_string()))?;
+    // Accept `verify` JSON output as-is (counts under "snapshot") or bare counts.
+    let baseline = baseline.get("snapshot").unwrap_or(&baseline);
 
     let count = |k: &str| {
         baseline[k]
@@ -332,6 +334,17 @@ mod tests {
         assert_eq!(delta["unknown_delta"], -2);
 
         std::fs::remove_file(tmp).ok();
+    }
+
+    #[test]
+    fn verify_json_output_is_a_valid_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("snap.json");
+        let out = r#"{"passed":true,"entities":{"total":100,"unavailable":10,"unknown":5},
+            "snapshot":{"timestamp":"2026-12-04T00:00:00Z","total":100,"unavailable":10,"unknown":5}}"#;
+        std::fs::write(&f, out).unwrap();
+        let delta = load_and_compare_baseline(f.to_str().unwrap(), 12, 3).unwrap();
+        assert_eq!(delta["unavailable_delta"], 2);
     }
 
     #[test]

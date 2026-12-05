@@ -71,6 +71,7 @@ Prints HA's `result`; a rejected command exits 1 with HA's error code.
 ## Deployment
 
 ```bash
+homeassist verify --no-compact > snapshot.json                               # Baseline (must be JSON)
 homeassist validate ./packages --check-entities --check-registry || exit 1  # Pre-deploy
 homeassist verify --baseline snapshot.json                                   # Post-deploy
 ```

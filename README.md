@@ -117,6 +117,7 @@ compiled binary that runs **40-170x faster**:
 | Full validate + verify pipeline | ~42s | **1.3s** | ~32x |
 
 ```bash
+homeassist verify --no-compact > snapshot.json                                # pre-deploy baseline (JSON)
 homeassist validate ./packages --check-entities --check-registry || exit 1   # pre-deploy
 homeassist verify --baseline snapshot.json                                    # post-deploy
 ```

@@ -412,7 +412,7 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
         }
         Commands::Completions { shell } => {
             let completions = commands::completions::generate_completions(shell)?;
-            print!("{completions}");
+            let _ = std::io::Write::write_all(&mut std::io::stdout(), completions.as_bytes());
             return Ok(());
         }
         Commands::Validate {
@@ -675,7 +675,9 @@ fn print_out(output: &str) {
 }
 
 fn print_usage() {
-    print!(
+    use std::io::Write;
+    let _ = write!(
+        std::io::stdout(),
         "homeassist - Home Assistant CLI for LLM agents
 
 QUICK REFERENCE:
@@ -766,6 +768,7 @@ WEBSOCKET (any HA websocket command):
   homeassist ws trace/list --data '{{\"domain\":\"automation\"}}'
 
 OUTPUT: JSON default, --human for readable, --compact for LLM token savings
+        --limit N caps lists (compact default 50, 0 = no cap)
         --verbose echoes history/logbook request URLs to stderr
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags
 "

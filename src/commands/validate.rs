@@ -222,11 +222,12 @@ fn find_yaml_files(path: &Path) -> Result<Vec<String>, AppError> {
             .map_err(|e| AppError::Other(format!("Invalid glob pattern: {e}")))?
             .flatten()
         {
-            let s = p.to_string_lossy().to_string();
-            if s.contains("/archive/") || s.contains("/backups/") || s.contains("_backup") {
+            // Skip rules apply below the root, not to the root the user chose.
+            let rel = format!("/{}", p.strip_prefix(path).unwrap_or(&p).display());
+            if rel.contains("/archive/") || rel.contains("/backups/") || rel.contains("_backup") {
                 continue;
             }
-            files.push(s);
+            files.push(p.to_string_lossy().to_string());
         }
     }
 
@@ -1138,6 +1139,15 @@ mod tests {
             .collect();
         found.sort();
         assert_eq!(found, ["a.yaml", "b.yml", "c.yaml"]);
+    }
+
+    #[test]
+    fn find_yaml_files_skip_rules_ignore_the_root_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("backups").join("ha_backup_2026");
+        std::fs::create_dir_all(root.join("pkg")).unwrap();
+        std::fs::write(root.join("pkg/c.yaml"), "x: 1\n").unwrap();
+        assert_eq!(find_yaml_files(&root).unwrap().len(), 1);
     }
 
     #[test]

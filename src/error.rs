@@ -60,7 +60,7 @@ impl AppError {
         match self {
             AppError::MissingUrl => "CONFIG_ERROR",
             AppError::MissingToken => "AUTH_FAILED",
-            AppError::InsecurePermissions { .. } => "AUTH_FAILED",
+            AppError::InsecurePermissions { .. } => "CONFIG_ERROR",
             AppError::Http { status: 404, .. } => "NOT_FOUND",
             AppError::Http {
                 status: 401 | 403, ..
@@ -189,6 +189,6 @@ mod tests {
             mode: 0o644,
         };
         assert!(err.to_string().contains("chmod 600"));
-        assert_eq!(err.code(), "AUTH_FAILED");
+        assert_eq!(err.code(), "CONFIG_ERROR");
     }
 }
