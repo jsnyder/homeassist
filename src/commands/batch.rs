@@ -163,7 +163,9 @@ async fn execute_command(
                 .get("template")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| AppError::Other("Missing 'template' arg".into()))?;
-            crate::commands::templates::render(client, template, mode).await
+            // JSON mode: compact returns bare text, which the batch wrapper would
+            // re-parse ("null", "42") into a non-string.
+            crate::commands::templates::render(client, template, OutputMode::Json).await
         }
         "health" => crate::commands::health::check(client, url, mode).await,
         _ => Err(AppError::Other(format!("Unknown batch command: {command}"))),

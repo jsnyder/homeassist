@@ -36,12 +36,12 @@ homeassist validate ./packages --check-registry   # + detect orphaned entity reg
 
 ## Post-Deploy: Verify
 
-Run after deploying and reloading HA:
+Save a baseline **before** deploying, then compare after deploying and reloading:
 
 ```bash
-homeassist verify                              # Health check
-homeassist verify --no-compact > snapshot.json # Save baseline (JSON, before deploy)
-homeassist verify --baseline snapshot.json     # Compare against baseline
+homeassist verify --no-compact > snapshot.json # Before deploy: save baseline (JSON)
+homeassist verify                              # After: health check
+homeassist verify --baseline snapshot.json     # After: compare against baseline
 ```
 
 ### What it checks
@@ -53,8 +53,9 @@ homeassist verify --baseline snapshot.json     # Compare against baseline
 ## Full Deploy Workflow
 
 ```bash
-# 1. Validate locally
+# 1. Validate locally, then save the pre-deploy baseline
 homeassist validate ./packages --check-entities --check-registry || exit 1
+homeassist verify --no-compact > snapshot.json
 
 # 2. Deploy (rsync, git pull, etc.)
 rsync -av packages/ root@ha-host:/config/packages/

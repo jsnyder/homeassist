@@ -53,7 +53,8 @@ homeassist automations traces automation.x --last 5   # Why a run did what it di
 homeassist scripts traces script.x --run <run_id>     # One full trace
 homeassist config entries list --domain zha           # entry_id, state, reason
 homeassist config entries reload <entry_id>
-homeassist config core get | set --latitude X --longitude Y [--radius M]
+homeassist config core get
+homeassist config core set --latitude X --longitude Y   # --radius M optional
 homeassist templates render "{{ states('sensor.temp') }}"
 ```
 

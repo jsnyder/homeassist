@@ -98,19 +98,8 @@ where
 
     eprint!("\x1b[?25l"); // hide cursor
     let running = Arc::new(AtomicBool::new(true));
-    // On every exit (return, panic, or the caller dropping this future):
-    // stop the spinner task and restore the cursor.
-    struct Stop(Arc<AtomicBool>);
-    impl Drop for Stop {
-        fn drop(&mut self) {
-            self.0.store(false, Ordering::Relaxed);
-            eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
-        }
-    }
-    let stop = Stop(running.clone());
     let r = running.clone();
     let msg = message.to_string();
-
     let task = tokio::spawn(async move {
         let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
         let mut i = 0usize;
@@ -120,6 +109,18 @@ where
             tokio::time::sleep(Duration::from_millis(80)).await;
         }
     });
+
+    // On every exit (return, panic, or the caller dropping this future):
+    // stop and abort the spinner task, then restore the cursor.
+    struct Stop(Arc<AtomicBool>, tokio::task::AbortHandle);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Relaxed);
+            self.1.abort();
+            eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
+        }
+    }
+    let stop = Stop(running.clone(), task.abort_handle());
 
     let result = future.await;
     running.store(false, Ordering::Relaxed);

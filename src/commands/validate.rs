@@ -211,22 +211,19 @@ fn find_yaml_files(path: &Path) -> Result<Vec<String>, AppError> {
         return Ok(files);
     }
 
-    // Dot-dirs (.git, .storage, .esphome, worktrees) are never HA config.
-    let opts = glob::MatchOptions {
-        require_literal_leading_dot: true,
-        ..Default::default()
-    };
     for ext in ["yaml", "yml"] {
         let pattern = format!("{}/**/*.{ext}", path.display());
-        for p in glob::glob_with(&pattern, opts)
+        // Not require_literal_leading_dot: glob 0.3 panics on non-UTF-8 names with it.
+        for p in glob::glob(&pattern)
             .map_err(|e| AppError::Other(format!("Invalid glob pattern: {e}")))?
             .flatten()
         {
             // Skip rules apply below the root, not to the root the user chose.
             // Components, not a "/" string match, so Windows paths skip too.
+            // Dot-dirs (.git, .storage, .esphome, worktrees) are never HA config.
             let skip = p.strip_prefix(path).unwrap_or(&p).components().any(|c| {
                 let c = c.as_os_str().to_string_lossy();
-                c == "archive" || c == "backups" || c.contains("_backup")
+                c.starts_with('.') || c == "archive" || c == "backups" || c.contains("_backup")
             });
             if skip {
                 continue;

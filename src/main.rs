@@ -409,7 +409,10 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
         }
         Commands::Completions { shell } => {
             let completions = commands::completions::generate_completions(shell)?;
-            let _ = std::io::Write::write_all(&mut std::io::stdout(), completions.as_bytes());
+            stdout_ok(std::io::Write::write_all(
+                &mut std::io::stdout(),
+                completions.as_bytes(),
+            ));
             return Ok(());
         }
         Commands::Validate {
@@ -666,12 +669,22 @@ async fn traces(
 /// Print to stdout, ignoring a closed pipe (`homeassist ... | head`).
 fn print_out(output: &str) {
     use std::io::Write;
-    let _ = writeln!(std::io::stdout(), "{output}");
+    stdout_ok(writeln!(std::io::stdout(), "{output}"));
+}
+
+/// A closed pipe is fine; any other write failure must not exit 0.
+fn stdout_ok(r: std::io::Result<()>) {
+    if let Err(e) = r
+        && e.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        eprintln!("error: writing output: {e}");
+        std::process::exit(1);
+    }
 }
 
 fn print_usage() {
     use std::io::Write;
-    let _ = write!(
+    stdout_ok(write!(
         std::io::stdout(),
         "homeassist - Home Assistant CLI for LLM agents
 
@@ -767,5 +780,5 @@ OUTPUT: JSON default, --human for readable, --compact for LLM token savings
         --verbose echoes history/logbook request URLs to stderr
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags
 "
-    );
+    ));
 }

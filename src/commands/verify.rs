@@ -292,6 +292,7 @@ fn load_and_compare_baseline(
     let count = |k: &str| {
         baseline[k]
             .as_i64()
+            .filter(|n| *n >= 0)
             .ok_or_else(|| bad(format!("missing or out-of-range \"{k}\" count")))
     };
     let prev_unavailable = count("unavailable")?;
@@ -375,5 +376,18 @@ mod tests {
         let ts = crate::time::iso_utc(crate::time::now_secs());
         assert!(ts.contains('T'));
         assert!(ts.ends_with('Z'));
+    }
+
+    #[test]
+    fn negative_baseline_count_is_rejected() {
+        let tmp = std::env::temp_dir().join(format!("ha_neg_baseline_{}.json", std::process::id()));
+        std::fs::write(
+            &tmp,
+            r#"{"unavailable": -9223372036854775808, "unknown": 0}"#,
+        )
+        .unwrap();
+        let r = load_and_compare_baseline(tmp.to_str().unwrap(), 1, 1);
+        let _ = std::fs::remove_file(&tmp);
+        assert!(r.is_err(), "{r:?}");
     }
 }
