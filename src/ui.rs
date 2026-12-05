@@ -97,16 +97,17 @@ where
     }
 
     eprint!("\x1b[?25l"); // hide cursor
-    // Restores the cursor on every exit, including a panic unwinding through here.
-    struct ShowCursor;
-    impl Drop for ShowCursor {
+    let running = Arc::new(AtomicBool::new(true));
+    // On every exit (return, panic, or the caller dropping this future):
+    // stop the spinner task and restore the cursor.
+    struct Stop(Arc<AtomicBool>);
+    impl Drop for Stop {
         fn drop(&mut self) {
+            self.0.store(false, Ordering::Relaxed);
             eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
         }
     }
-    let _cursor = ShowCursor;
-
-    let running = Arc::new(AtomicBool::new(true));
+    let stop = Stop(running.clone());
     let r = running.clone();
     let msg = message.to_string();
 
@@ -121,9 +122,9 @@ where
     });
 
     let result = future.await;
-
     running.store(false, Ordering::Relaxed);
-    let _ = task.await;
+    let _ = task.await; // last frame drawn before `stop` clears the line
+    drop(stop);
     result
 }
 
