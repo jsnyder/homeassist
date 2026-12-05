@@ -78,7 +78,11 @@ pub async fn get(
         .take(cap)
         .map(|r| {
             let changed = r["last_changed"].as_str().unwrap_or("");
-            let state = r["state"].as_str().unwrap_or("");
+            // A tab or newline in a text state would break the TSV row.
+            let state = r["state"]
+                .as_str()
+                .unwrap_or("")
+                .replace(['\t', '\n', '\r'], " ");
             format!("{changed}\t{state}")
         })
         .collect();

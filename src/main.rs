@@ -41,7 +41,7 @@ pub struct Cli {
     #[arg(long)]
     limit: Option<usize>,
 
-    /// Echo resolved request URLs to stderr (shows the history/logbook time window)
+    /// Echo history/logbook request URLs to stderr (shows their time window)
     #[arg(short = 'v', long)]
     verbose: bool,
 
@@ -774,7 +774,7 @@ WEBSOCKET (any HA websocket command):
   homeassist ws trace/list --data '{{\"domain\":\"automation\"}}'
 
 OUTPUT: JSON default, --human for readable, --compact for LLM token savings
-        --verbose echoes resolved request URLs to stderr
+        --verbose echoes history/logbook request URLs to stderr
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags
 "
     );
