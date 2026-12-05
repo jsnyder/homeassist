@@ -58,7 +58,7 @@ pub async fn triage(
 
     // Sort domain counts descending
     let mut domains: Vec<_> = domain_counts.into_iter().collect();
-    domains.sort_by_key(|d| std::cmp::Reverse(d.1));
+    domains.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
     format_triage_output(&unavailable, &unknown, states.len(), &domains, mode, limit)
 }

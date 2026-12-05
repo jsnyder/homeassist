@@ -170,33 +170,37 @@ impl HaClient {
         // Timestamps need an explicit UTC suffix (HA reads naive ones as server-local
         // time, which can put the window in the future), and end_time must be sent or
         // HA silently caps the window at one day after start.
-        let start = format!("{}Z", chrono_offset(hours)?);
-        let end = format!("{}Z", chrono_offset(0)?);
-        let url = format!("{}/api/history/period/{start}", self.base_url);
-        let req = self
-            .client
-            .get(&url)
-            .query(&[
+        let start = crate::time::iso_hours_ago(hours);
+        let end = crate::time::iso_hours_ago(0);
+        self.get_traced(
+            &format!("/history/period/{start}"),
+            &[
                 ("filter_entity_id", entity_id),
-                ("end_time", end.as_str()),
+                ("end_time", &end),
                 ("minimal_response", ""),
-            ])
-            .build()?;
-        self.trace(&req);
-        let resp = self.client.execute(req).await?;
-        let resp = self.check_response(resp).await?;
-        resp.json().await.map_err(Into::into)
+            ],
+        )
+        .await
     }
 
     pub async fn get_logbook(&self, entity_id: &str, hours: u32) -> Result<Vec<Value>, AppError> {
-        let start = format!("{}Z", chrono_offset(hours)?);
-        let end = format!("{}Z", chrono_offset(0)?);
-        let url = format!("{}/api/logbook/{start}", self.base_url);
-        let req = self
-            .client
-            .get(&url)
-            .query(&[("entity", entity_id), ("end_time", end.as_str())])
-            .build()?;
+        let start = crate::time::iso_hours_ago(hours);
+        let end = crate::time::iso_hours_ago(0);
+        self.get_traced(
+            &format!("/logbook/{start}"),
+            &[("entity", entity_id), ("end_time", &end)],
+        )
+        .await
+    }
+
+    /// GET with query params, echoing the resolved URL under --verbose.
+    async fn get_traced<T: DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        query: &[(&str, &str)],
+    ) -> Result<T, AppError> {
+        let url = format!("{}/api{endpoint}", self.base_url);
+        let req = self.client.get(&url).query(query).build()?;
         self.trace(&req);
         let resp = self.client.execute(req).await?;
         let resp = self.check_response(resp).await?;
@@ -223,36 +227,12 @@ impl HaClient {
     }
 }
 
-/// Public wrapper for chrono_offset, used by diff command.
-pub fn chrono_offset_public(hours: u32) -> Result<String, AppError> {
-    chrono_offset(hours)
-}
-
-/// Encode a URL path segment, preserving RFC 3986 unreserved characters.
-/// Encodes everything except alphanumerics, underscores, hyphens, tildes, and periods.
+/// Encode a URL path segment: everything but alphanumerics, `_`, `-`, `~`
+/// (periods are encoded too; HA accepts `light%2Ekitchen`).
 const PATH_SEGMENT_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC.remove(b'_').remove(b'-').remove(b'~');
 
 fn encode_path_segment(s: &str) -> String {
     utf8_percent_encode(s, PATH_SEGMENT_ENCODE_SET).to_string()
-}
-
-fn chrono_offset(hours: u32) -> Result<String, AppError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|_| AppError::Other("System clock is before Unix epoch".into()))?
-        .as_secs();
-    let offset = now - (hours as u64 * 3600);
-    let secs_per_day = 86400u64;
-    let days_since_epoch = offset / secs_per_day;
-    let secs_today = offset % secs_per_day;
-    let hours_today = secs_today / 3600;
-    let mins = (secs_today % 3600) / 60;
-    let secs_rem = secs_today % 60;
-
-    let (year, month, day) = crate::time::days_to_ymd(days_since_epoch);
-    Ok(format!(
-        "{year:04}-{month:02}-{day:02}T{hours_today:02}:{mins:02}:{secs_rem:02}"
-    ))
 }
 
 #[cfg(test)]
@@ -313,14 +293,6 @@ mod tests {
     fn services_to_map_empty_input() {
         let map = HaClient::services_to_map(&[]);
         assert!(map.is_empty());
-    }
-
-    #[test]
-    fn chrono_offset_produces_valid_format() {
-        let result = chrono_offset(24).unwrap();
-        // Should look like YYYY-MM-DDTHH:MM:SS
-        assert!(result.contains('T'));
-        assert_eq!(result.len(), 19);
     }
 
     #[test]

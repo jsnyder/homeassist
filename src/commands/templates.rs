@@ -9,5 +9,9 @@ pub async fn render(
     mode: OutputMode,
 ) -> Result<String, AppError> {
     let result = client.render_template(template).await?;
+    // Compact: just the rendered text; echoing the template doubles the tokens.
+    if mode == OutputMode::Compact {
+        return Ok(result);
+    }
     format_output(&json!({ "template": template, "result": result }), mode)
 }

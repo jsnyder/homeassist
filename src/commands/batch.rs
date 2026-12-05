@@ -116,10 +116,13 @@ async fn execute_command(
         }
         "entities.list" => {
             let domain = args.get("domain").and_then(|v| v.as_str());
-            let pattern = args.get("pattern").and_then(|v| v.as_str());
-            let name = args.get("name").and_then(|v| v.as_str());
+            // "name" is the old spelling of "pattern"
+            let pattern = args
+                .get("pattern")
+                .and_then(|v| v.as_str())
+                .or_else(|| args.get("name").and_then(|v| v.as_str()));
             let state = args.get("state").and_then(|v| v.as_str());
-            crate::commands::entities::list(client, domain, pattern, name, state, mode, None).await
+            crate::commands::entities::list(client, domain, pattern, state, mode, None).await
         }
         "entities.search" => {
             let pattern = args
@@ -160,7 +163,9 @@ async fn execute_command(
                 .get("template")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| AppError::Other("Missing 'template' arg".into()))?;
-            crate::commands::templates::render(client, template, mode).await
+            // JSON mode: compact returns bare text, which the batch wrapper would
+            // re-parse ("null", "42") into a non-string.
+            crate::commands::templates::render(client, template, OutputMode::Json).await
         }
         "health" => crate::commands::health::check(client, url, mode).await,
         _ => Err(AppError::Other(format!("Unknown batch command: {command}"))),

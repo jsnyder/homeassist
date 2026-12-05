@@ -41,17 +41,15 @@
 
 ### Phase 6: Status Dashboard & Design System
 - `stats` command — system status overview (version, entities, automations, errors)
-- YAML dashboard config with custom sections and HA template support
-- `--init` flag for auto-generating config from HA domains
+- ~~YAML dashboard config / `--init`~~ removed 2026-12 (unused; `templates render` covers it)
 - `--limit` flag for compact-mode list truncation (default 50)
-- `fmt_num_compact()` for token-efficient numeric display (10.3k, 1.2M)
 - `docs/DESIGN.md` output system reference
 
 ## Future: High-Value Features
 
 Prioritized by frequency of manual workarounds observed in past sessions.
 
-### 1. Automation Traces (`homeassist traces`)
+### 1. Automation Traces — DONE: `automations traces` / `scripts traces` (#7)
 **Value**: High — Claude currently writes raw Python websocket scripts to poll `trace/list` and `trace/get` for debugging automations. This was the most complex workaround pattern found.
 
 **What it would do**:

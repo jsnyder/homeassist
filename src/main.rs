@@ -18,31 +18,31 @@ use output::OutputMode;
 #[command(version)]
 pub struct Cli {
     /// Home Assistant URL (env: HA_URL)
-    #[arg(long)]
+    #[arg(long, global = true)]
     url: Option<String>,
 
     /// Access token (env: HA_TOKEN)
-    #[arg(long)]
+    #[arg(long, global = true)]
     token: Option<String>,
 
     /// Human-readable output instead of JSON
-    #[arg(short = 'H', long)]
+    #[arg(short = 'H', long, global = true)]
     human: bool,
 
     /// Compact output for LLM token savings (auto-enabled in Claude Code)
-    #[arg(short, long)]
+    #[arg(short, long, global = true)]
     compact: bool,
 
     /// Disable compact mode even in LLM context
-    #[arg(long)]
+    #[arg(long, global = true)]
     no_compact: bool,
 
-    /// Max items in list output (default: 50 in compact mode, unlimited otherwise)
-    #[arg(long)]
+    /// Max items in list output (default: 50 in compact mode, unlimited otherwise; 0 = unlimited)
+    #[arg(long, global = true)]
     limit: Option<usize>,
 
-    /// Echo history/logbook request URLs to stderr (shows their time window)
-    #[arg(short = 'v', long)]
+    /// Echo history/logbook request URLs (with their time window) to stderr
+    #[arg(short = 'v', long, global = true)]
     verbose: bool,
 
     #[command(subcommand)]
@@ -161,14 +161,7 @@ enum Commands {
     /// Get server health and connection status
     Health,
     /// System status overview
-    Stats {
-        /// Path to dashboard YAML config
-        #[arg(long)]
-        dashboard: Option<String>,
-        /// Generate starter dashboard config from current HA state
-        #[arg(long)]
-        init: bool,
-    },
+    Stats,
     /// Send any websocket command and print its result (e.g. config_entries/get)
     Ws {
         /// Message type (e.g. trace/list, system_log/list)
@@ -188,12 +181,9 @@ enum EntityAction {
         /// Filter by domain (e.g., light, sensor)
         #[arg(long)]
         domain: Option<String>,
-        /// Filter by regex pattern
-        #[arg(long)]
+        /// Filter by regex on entity_id/friendly_name (alias: --name)
+        #[arg(long, alias = "name")]
         pattern: Option<String>,
-        /// Filter by regex on entity_id/friendly_name
-        #[arg(long)]
-        name: Option<String>,
         /// Filter by exact state value (e.g., on, off, unavailable)
         #[arg(long)]
         state: Option<String>,
@@ -390,6 +380,7 @@ async fn main() {
     let cli = Cli::parse();
     let mode = OutputMode::auto_detect(cli.human, cli.compact, cli.no_compact);
     let effective_limit = match (cli.limit, mode) {
+        (Some(0), _) => None, // --limit 0 = unlimited
         (Some(n), _) => Some(n),
         (None, OutputMode::Compact) => Some(50),
         _ => None,
@@ -418,7 +409,10 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
         }
         Commands::Completions { shell } => {
             let completions = commands::completions::generate_completions(shell)?;
-            print!("{completions}");
+            stdout_ok(std::io::Write::write_all(
+                &mut std::io::stdout(),
+                completions.as_bytes(),
+            ));
             return Ok(());
         }
         Commands::Validate {
@@ -449,14 +443,14 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             )
             .await?;
             if !output.is_empty() {
-                println!("{output}");
+                print_out(&output);
             }
             return Ok(());
         }
         _ => {}
     }
 
-    let cli_limit = cli.limit;
+    let cli_limit = cli.limit.filter(|&n| n > 0);
     let auth_config = auth::resolve_auth(cli.url.as_deref(), cli.token.as_deref())?;
     let client = client::HaClient::new(&auth_config)?.verbose(cli.verbose);
 
@@ -465,14 +459,12 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             EntityAction::List {
                 domain,
                 pattern,
-                name,
                 state,
             } => {
                 commands::entities::list(
                     &client,
                     domain.as_deref(),
                     pattern.as_deref(),
-                    name.as_deref(),
                     state.as_deref(),
                     mode,
                     limit,
@@ -632,19 +624,8 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             commands::verify::check(&client, &auth_config.url, baseline.as_deref(), mode).await?
         }
         Commands::Health => commands::health::check(&client, &auth_config.url, mode).await?,
-        Commands::Stats { dashboard, init } => {
-            if init {
-                commands::stats::init(&client).await?
-            } else {
-                commands::stats::status(
-                    &client,
-                    &auth_config.url,
-                    &auth_config.token,
-                    dashboard.as_deref(),
-                    mode,
-                )
-                .await?
-            }
+        Commands::Stats => {
+            commands::stats::status(&client, &auth_config.url, &auth_config.token, mode).await?
         }
         Commands::Ws { msg_type, data } => {
             let data = match data {
@@ -660,7 +641,7 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
     };
 
     if !output.is_empty() {
-        println!("{output}");
+        print_out(&output);
     }
     Ok(())
 }
@@ -685,8 +666,26 @@ async fn traces(
     .await
 }
 
+/// Print to stdout, ignoring a closed pipe (`homeassist ... | head`).
+fn print_out(output: &str) {
+    use std::io::Write;
+    stdout_ok(writeln!(std::io::stdout(), "{output}"));
+}
+
+/// A closed pipe is fine; any other write failure must not exit 0.
+fn stdout_ok(r: std::io::Result<()>) {
+    if let Err(e) = r
+        && e.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        eprintln!("error: writing output: {e}");
+        std::process::exit(1);
+    }
+}
+
 fn print_usage() {
-    print!(
+    use std::io::Write;
+    stdout_ok(write!(
+        std::io::stdout(),
         "homeassist - Home Assistant CLI for LLM agents
 
 QUICK REFERENCE:
@@ -696,7 +695,7 @@ QUICK REFERENCE:
   homeassist templates render \"{{{{ states('sensor.temp') }}}}\"
 
 ENTITY OPERATIONS:
-  homeassist entities list [--domain X] [--pattern X] [--name X]
+  homeassist entities list [--domain X] [--pattern X]
   homeassist entities get <entity_id>
   homeassist entities search <pattern>
 
@@ -755,7 +754,7 @@ INSPECT:
 
 VALIDATE:
   homeassist validate ./packages
-  homeassist validate . --check-entities
+  homeassist validate . --check-entities [--check-registry] [--check-services]
 
 VERIFY:
   homeassist verify
@@ -771,15 +770,15 @@ HEALTH:
 
 STATS:
   homeassist stats
-  homeassist stats --init > ~/.config/homeassist/dashboard.yaml
 
 WEBSOCKET (any HA websocket command):
   homeassist ws config_entries/get
   homeassist ws trace/list --data '{{\"domain\":\"automation\"}}'
 
 OUTPUT: JSON default, --human for readable, --compact for LLM token savings
+        --limit N caps lists (compact default 50, 0 = no cap)
         --verbose echoes history/logbook request URLs to stderr
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags
 "
-    );
+    ));
 }

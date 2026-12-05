@@ -3,8 +3,9 @@ use crate::error::AppError;
 use crate::output::{OutputMode, format_output};
 use serde_json::{Value, json};
 
-/// Show entities that changed state in the last N hours.
-/// Compares current state with the first recorded state in the history window.
+/// Show entities whose `last_changed` falls in the last N hours, with their
+/// current state. No history lookup: an entity that changed and changed back
+/// is listed, and the previous state isn't shown (use `history get` for that).
 pub async fn since(
     client: &HaClient,
     hours: u32,
@@ -92,11 +93,7 @@ fn format_since_output(
 /// Check if an ISO 8601 timestamp is within the last N hours.
 /// Simple string-based comparison — works because ISO 8601 sorts lexicographically.
 fn is_within_hours(timestamp: &str, hours: u32) -> bool {
-    let cutoff = match crate::client::chrono_offset_public(hours) {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    timestamp >= cutoff.as_str()
+    timestamp >= crate::time::iso_hours_ago(hours).as_str()
 }
 
 #[cfg(test)]
@@ -106,7 +103,7 @@ mod tests {
     #[test]
     fn is_within_hours_recent() {
         // A timestamp from "now" should be within any window
-        let now = crate::client::chrono_offset_public(0).unwrap();
+        let now = crate::time::iso_hours_ago(0);
         assert!(is_within_hours(&now, 1));
     }
 

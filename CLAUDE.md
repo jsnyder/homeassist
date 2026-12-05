@@ -4,7 +4,7 @@
 
 ```bash
 cargo build            # Build
-cargo test             # Run all tests (182 unit tests)
+cargo test             # Run all tests
 cargo clippy           # Lint
 cargo fmt -- --check   # Format check
 ```

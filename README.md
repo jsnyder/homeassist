@@ -62,7 +62,7 @@ homeassist inspect                                   # System health audit
 
 | Command | Description |
 |---------|-------------|
-| `entities list` | List entities with `--domain`, `--state`, `--pattern`, `--name` filters |
+| `entities list` | List entities with `--domain`, `--state`, `--pattern` (regex on id/name) filters |
 | `entities get <id>` | Get single entity state and attributes |
 | `entities search <pattern>` | Search entities by regex |
 | `services list [domain]` | List available services |
@@ -86,9 +86,9 @@ homeassist inspect                                   # System health audit
 | `diff` | Entities that changed state recently |
 | `watch <id>` | Watch entity for state changes |
 | `inspect` | Audit system health |
-| `validate [path]` | Validate HA YAML config files (`--check-entities`, `--check-registry`) |
+| `validate [path]` | Validate HA YAML config files, skipping dot-dirs, `archive/`, `backups/` (`--check-entities`, `--check-registry`, `--check-services`) |
 | `verify` | Post-deploy health verification |
-| `stats` | System status overview (`--dashboard`, `--init`) |
+| `stats` | System status overview |
 | `health` | Server connection status |
 | `ws <type> [--data '{json}']` | Send any websocket command, print its `result` |
 | `completions <shell>` | Generate shell completions |
@@ -102,8 +102,8 @@ homeassist auto-detects the best output mode:
 - **Piped/scripted** → JSON
 
 Override with `--human`, `--compact`, or `--no-compact`. Use `--limit N` to cap
-entity lists in any output mode. `--verbose` echoes the resolved
-`history` and `logbook` request URLs to stderr, which shows the time window they use.
+entity lists in any output mode. `--verbose` echoes the `history` and
+`logbook` request URLs to stderr, which shows the time window they use.
 
 ## Deployment Validation
 
@@ -117,6 +117,7 @@ compiled binary that runs **40-170x faster**:
 | Full validate + verify pipeline | ~42s | **1.3s** | ~32x |
 
 ```bash
+homeassist verify --no-compact > snapshot.json                                # pre-deploy baseline (JSON)
 homeassist validate ./packages --check-entities --check-registry || exit 1   # pre-deploy
 homeassist verify --baseline snapshot.json                                    # post-deploy
 ```

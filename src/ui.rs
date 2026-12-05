@@ -97,11 +97,9 @@ where
     }
 
     eprint!("\x1b[?25l"); // hide cursor
-
     let running = Arc::new(AtomicBool::new(true));
     let r = running.clone();
     let msg = message.to_string();
-
     let task = tokio::spawn(async move {
         let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
         let mut i = 0usize;
@@ -112,12 +110,22 @@ where
         }
     });
 
+    // On every exit (return, panic, or the caller dropping this future):
+    // stop and abort the spinner task, then restore the cursor.
+    struct Stop(Arc<AtomicBool>, tokio::task::AbortHandle);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Relaxed);
+            self.1.abort();
+            eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
+        }
+    }
+    let stop = Stop(running.clone(), task.abort_handle());
+
     let result = future.await;
-
     running.store(false, Ordering::Relaxed);
-    let _ = task.await;
-    eprint!("\r\x1b[K\x1b[?25h"); // clear line, show cursor
-
+    let _ = task.await; // last frame drawn before `stop` clears the line
+    drop(stop);
     result
 }
 
@@ -132,17 +140,6 @@ pub fn fmt_num(n: usize) -> String {
         result.push(c);
     }
     result.chars().rev().collect()
-}
-
-/// Format number for compact/LLM mode: 999 → "999", 10258 → "10.3k", 1200000 → "1.2M"
-pub fn fmt_num_compact(n: usize) -> String {
-    if n >= 999_950 {
-        format!("{:.1}M", n as f64 / 1_000_000.0)
-    } else if n >= 1_000 {
-        format!("{:.1}k", n as f64 / 1_000.0)
-    } else {
-        n.to_string()
-    }
 }
 
 /// Truncate to max display chars, appending '…' if needed.
@@ -161,7 +158,10 @@ pub fn truncate(s: &str, max: usize) -> String {
 
 /// Extract filename from a path string.
 pub fn basename(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(path)
 }
 
 /// Color a state value based on its meaning.
@@ -200,10 +200,15 @@ pub fn entity_table(entities: &[serde_json::Value], title: &str, s: &Style) -> S
         .collect();
 
     // Column widths (capped)
-    let id_w = rows.iter().map(|r| r.0.len()).max().unwrap_or(10).min(50);
+    let id_w = rows
+        .iter()
+        .map(|r| r.0.chars().count())
+        .max()
+        .unwrap_or(10)
+        .min(50);
     let st_w = rows
         .iter()
-        .map(|r| r.1.len())
+        .map(|r| r.1.chars().count())
         .max()
         .unwrap_or(5)
         .clamp(5, 14);
@@ -261,33 +266,6 @@ mod tests {
     fn basename_extraction() {
         assert_eq!(basename("/Users/foo/bar.yaml"), "bar.yaml");
         assert_eq!(basename("bar.yaml"), "bar.yaml");
-    }
-
-    #[test]
-    fn fmt_num_compact_small() {
-        assert_eq!(fmt_num_compact(0), "0");
-        assert_eq!(fmt_num_compact(999), "999");
-    }
-
-    #[test]
-    fn fmt_num_compact_thousands() {
-        assert_eq!(fmt_num_compact(1000), "1.0k");
-        assert_eq!(fmt_num_compact(1500), "1.5k");
-        assert_eq!(fmt_num_compact(10258), "10.3k");
-    }
-
-    #[test]
-    fn fmt_num_compact_boundary_uses_m_not_1000k() {
-        assert_eq!(fmt_num_compact(999_949), "999.9k");
-        assert_eq!(fmt_num_compact(999_950), "1.0M");
-        assert_eq!(fmt_num_compact(999_999), "1.0M");
-    }
-
-    #[test]
-    fn fmt_num_compact_millions() {
-        assert_eq!(fmt_num_compact(1000000), "1.0M");
-        assert_eq!(fmt_num_compact(1500000), "1.5M");
-        assert_eq!(fmt_num_compact(12345678), "12.3M");
     }
 
     #[test]

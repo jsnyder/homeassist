@@ -61,7 +61,7 @@ homeassist does everything in a single compiled binary:
 |------------|-------|
 | `--state` entity filter | Exact match (avoids regex substring issues) |
 | WebSocket system logs | Works on HAOS where REST `/api/error_log` returns 404 |
-| Automation state audit | on/off counts with baseline delta |
+| Automation state audit | on/off/unavailable counts; baseline delta on unavailable+unknown |
 | Human terminal UI | Styled output with spinners, colors, aligned tables |
 
 ## Deployment Workflow
@@ -100,7 +100,7 @@ set -euo pipefail
 homeassist validate ./packages --check-entities || exit 1
 
 # Save pre-deploy baseline
-homeassist --compact verify > /tmp/baseline.json 2>&1
+homeassist verify --no-compact > /tmp/baseline.json   # JSON; compact text is not a baseline
 
 # Backup + deploy (from existing script)
 ssh root@ha-host "cp -r /config/packages /config/backups/deploy-$(date +%Y%m%d_%H%M%S)"

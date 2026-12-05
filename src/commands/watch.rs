@@ -39,20 +39,8 @@ pub async fn entity(
     let interval = Duration::from_secs(interval_secs as u64);
 
     loop {
-        tokio::time::sleep(interval).await;
-
-        if start.elapsed() > timeout {
-            return format_output(
-                &json!({
-                    "entity_id": entity_id,
-                    "state": initial_state,
-                    "changed": false,
-                    "timeout": true,
-                    "elapsed_secs": start.elapsed().as_secs(),
-                }),
-                mode,
-            );
-        }
+        let remaining = timeout.saturating_sub(start.elapsed());
+        tokio::time::sleep(interval.min(remaining)).await;
 
         let current: Value = client.get_state(entity_id).await?;
         let current_state = current
@@ -86,5 +74,44 @@ pub async fn entity(
                 mode,
             );
         }
+        // Checked after the poll, so even interval >= timeout looks once.
+        if start.elapsed() >= timeout {
+            return format_output(
+                &json!({
+                    "entity_id": entity_id,
+                    "state": current_state,
+                    "changed": false,
+                    "timeout": true,
+                    "elapsed_secs": start.elapsed().as_secs(),
+                }),
+                mode,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn checks_state_once_before_timing_out_when_interval_exceeds_timeout() {
+        let server = httpmock::MockServer::start_async().await;
+        let mock = server
+            .mock_async(|when, then| {
+                when.path_matches(regex::Regex::new("^/api/states/light").unwrap());
+                then.status(200).json_body(json!({"state": "off"}));
+            })
+            .await;
+        let client = HaClient::new(&crate::auth::AuthConfig {
+            url: server.base_url(),
+            token: "t".into(),
+        })
+        .unwrap();
+        let out = entity(&client, "light.x", 1, 5, Some("on"), OutputMode::Json)
+            .await
+            .unwrap();
+        assert_eq!(mock.hits_async().await, 2, "initial + one check: {out}");
+        assert!(out.contains("\"timeout\": true"), "{out}");
     }
 }
