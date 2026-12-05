@@ -116,6 +116,10 @@ impl HaWebSocket {
         loop {
             let resp = self.recv().await?;
             if resp.get("id").and_then(|v| v.as_u64()) == Some(id) {
+                // `ping` answers with a bare {"type":"pong"}, no success/result envelope.
+                if resp.get("type").and_then(Value::as_str) == Some("pong") {
+                    return Ok(json!("pong"));
+                }
                 if resp.get("success").and_then(|v| v.as_bool()) == Some(true) {
                     return Ok(resp.get("result").cloned().unwrap_or(Value::Null));
                 } else {
@@ -227,6 +231,10 @@ mod tests {
                     let id = cmd["id"].as_u64().unwrap();
                     let msg_type = cmd["type"].as_str().unwrap();
 
+                    if msg_type == "ping" {
+                        ws_send!(write, json!({"id": id, "type": "pong"}));
+                        continue;
+                    }
                     if msg_type == "bad/cmd" {
                         ws_send!(
                             write,
@@ -367,6 +375,36 @@ mod tests {
         assert!(err.to_string().contains("Unknown command."), "{err}");
 
         ws.close().await;
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn ping_pong_is_success() {
+        let (port, server) = start_ha_mock(true).await;
+        let url = format!("http://127.0.0.1:{port}");
+
+        let mut ws = HaWebSocket::connect(&url, "test-token").await.unwrap();
+        let result = ws.command("ping").await;
+        assert!(result.is_ok(), "pong should be success: {result:?}");
+
+        ws.close().await;
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn https_url_attempts_tls_connection() {
+        // A listener that never speaks TLS: with a TLS backend the handshake fails;
+        // without one tungstenite refuses up front with "TLS support not compiled in".
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let _conn = listener.accept().await;
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        });
+        let err = HaWebSocket::connect(&format!("https://127.0.0.1:{port}"), "t")
+            .await
+            .unwrap_err();
+        assert!(!err.to_string().contains("not compiled"), "{err}");
         server.abort();
     }
 }
