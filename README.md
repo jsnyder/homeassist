@@ -88,7 +88,7 @@ homeassist inspect                                   # System health audit
 | `inspect` | Audit system health |
 | `validate [path]` | Validate HA YAML config files, skipping dot-dirs, `archive/`, `backups/` (`--check-entities`, `--check-registry`, `--check-services`) |
 | `verify` | Post-deploy health verification |
-| `stats` | System status overview (`--dashboard`, `--init`) |
+| `stats` | System status overview |
 | `health` | Server connection status |
 | `ws <type> [--data '{json}']` | Send any websocket command, print its `result` |
 | `completions <shell>` | Generate shell completions |

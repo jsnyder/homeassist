@@ -93,11 +93,7 @@ fn format_since_output(
 /// Check if an ISO 8601 timestamp is within the last N hours.
 /// Simple string-based comparison — works because ISO 8601 sorts lexicographically.
 fn is_within_hours(timestamp: &str, hours: u32) -> bool {
-    let cutoff = match crate::client::chrono_offset_public(hours) {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    timestamp >= cutoff.as_str()
+    timestamp >= crate::time::iso_hours_ago(hours).as_str()
 }
 
 #[cfg(test)]
@@ -107,7 +103,7 @@ mod tests {
     #[test]
     fn is_within_hours_recent() {
         // A timestamp from "now" should be within any window
-        let now = crate::client::chrono_offset_public(0).unwrap();
+        let now = crate::time::iso_hours_ago(0);
         assert!(is_within_hours(&now, 1));
     }
 

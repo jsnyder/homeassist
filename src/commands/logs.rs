@@ -108,24 +108,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn tail_limits_output() {
-        let lines = ["a", "b", "c", "d", "e"];
-        let n = 3usize;
-        let start = lines.len().saturating_sub(n);
-        let result = &lines[start..];
-        assert_eq!(result, &["c", "d", "e"]);
-    }
-
-    #[test]
-    fn tail_larger_than_input() {
-        let lines = ["a", "b"];
-        let n = 10usize;
-        let start = lines.len().saturating_sub(n);
-        let result = &lines[start..];
-        assert_eq!(result, &["a", "b"]);
-    }
-
-    #[test]
     fn formats_ws_log_entry_to_line() {
         let entry = json!({
             "name": "homeassistant.components.zwave_js",

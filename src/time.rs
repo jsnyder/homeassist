@@ -35,6 +35,18 @@ pub fn days_to_ymd(mut days: u64) -> (u64, u64, u64) {
     (year, month, days + 1)
 }
 
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// `hours` ago as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn iso_hours_ago(hours: u32) -> String {
+    iso_utc(now_secs().saturating_sub(u64::from(hours) * 3600))
+}
+
 /// Unix seconds as `YYYY-MM-DDTHH:MM:SSZ`.
 pub fn iso_utc(secs: u64) -> String {
     let (year, month, day) = days_to_ymd(secs / 86400);
@@ -54,6 +66,11 @@ pub fn is_leap(year: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_utc_formats_unix_seconds() {
+        assert_eq!(iso_utc(1_710_000_000), "2024-03-09T16:00:00Z");
+    }
 
     #[test]
     fn epoch_start() {

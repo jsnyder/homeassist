@@ -1,6 +1,6 @@
 ---
 name: homeassist
-description: Use when querying or controlling Home Assistant — entities, services, templates, logs, automations, system status. Also for pre-deploy YAML validation, post-deploy verification, and system status dashboards.
+description: Use when querying or controlling Home Assistant — entities, services, templates, logs, automations and their traces, config entries, any websocket command. Also for pre-deploy YAML validation and post-deploy verification.
 ---
 
 # homeassist CLI
@@ -23,7 +23,7 @@ homeassist entities search "fountain"                # Search id + friendly_name
 
 ```bash
 homeassist services list climate                     # Domain signatures
-homeassist services call light.turn_on --data '{"entity_id":"light.kitchen"}'
+homeassist services call light.turn_on '{"entity_id":"light.kitchen"}'   # or --data '{...}'
 homeassist services call light.turn_on --target '{"area_id":"kitchen"}'
 ```
 
@@ -31,30 +31,15 @@ homeassist services call light.turn_on --target '{"area_id":"kitchen"}'
 
 ```bash
 homeassist stats                           # System overview: version, entities, automations, errors
-homeassist stats --dashboard my.yaml       # Custom dashboard with sections + templates
-homeassist stats --init > dashboard.yaml   # Auto-generate dashboard config from HA state
 homeassist health                          # Connection + version
 homeassist inspect                         # Unavailable/unknown audit, domain summary
-homeassist logs errors --tail 10           # System log via WebSocket (all installs)
+homeassist logs errors --tail 10           # System log: [Nx, last <time>] per entry
 homeassist logs errors --pattern "zigbee"  # Filter by regex
+homeassist logs clear                      # Empty the system log (before a test run)
+homeassist history get counter.x --hours 336 --changes   # One line per real change
 homeassist diff --since 1                  # State changes in last hour
 homeassist watch sensor.temp --timeout 60 --state 72  # Wait for state
 ```
-
-### Dashboard Config (YAML)
-
-```yaml
-sections:
-  - name: Climate
-    entities:
-      - climate.thermostat
-      - sensor.outdoor_temperature
-    templates:
-      - label: "Net power"
-        template: "{{ (states('sensor.solar') | float - states('sensor.grid') | float) | round(1) }}W"
-```
-
-Config precedence: `--dashboard` flag > `.homeassist-dashboard.yaml` in cwd > `~/.config/homeassist/dashboard.yaml`
 
 ## Config & Automation
 
@@ -63,8 +48,25 @@ homeassist config check                    # Validate HA config
 homeassist config reload all               # Reload automations/scripts/scenes
 homeassist automations list                # List with on/off status
 homeassist automations trigger <id>
+homeassist automations traces automation.x --last 5   # Why a run did what it did:
+                                           # last_step, false_conditions, per-step vars
+homeassist scripts traces script.x --run <run_id>     # One full trace
+homeassist config entries list --domain zha           # entry_id, state, reason
+homeassist config entries reload <entry_id>
+homeassist config core get | set --latitude X --longitude Y [--radius M]
 homeassist templates render "{{ states('sensor.temp') }}"
 ```
+
+## Anything Else: websocket passthrough
+
+Before writing a Python websocket script, use `ws`:
+
+```bash
+homeassist ws config_entries/subentries/list --data '{"entry_id":"..."}'
+homeassist ws config/entity_registry/update --data '{"entity_id":"sensor.old","new_entity_id":"sensor.new"}'
+```
+
+Prints HA's `result`; a rejected command exits 1 with HA's error code.
 
 ## Deployment
 
@@ -98,5 +100,6 @@ Override: `--human`, `--compact`, `--no-compact`.
 - `--pattern unavailable` matches "available" — use `--state unavailable`
 - `services list` without domain gives domain names only, not signatures
 - Need attributes in list? Add `--no-compact`
-- Global flags (`--compact`, `--human`, `--limit`) go BEFORE the subcommand: `homeassist --compact stats`
+- `last_changed` resets on HA restart for restored entities; use `history get --changes` to find when something really changed
+- `services call` answers `success` with `result: []` for a typo'd entity_id; homeassist warns on stderr
 - Entity lists default to 50 items in compact mode; use `--limit 0` for unlimited or `--limit N`
