@@ -294,24 +294,69 @@ fn check_jinja_templates(file: &str, content: &str, findings: &mut Vec<Finding>)
         });
     }
 
-    // For expression delimiters ({{/}}), strip content inside {%...%} blocks first
-    // to avoid false positives from Python dict literals like {{"key": "val"}}
-    let stmt_re = Regex::new(r"(?s)\{%.*?%\}").expect("valid regex");
-    let stripped = stmt_re.replace_all(content, "");
-
-    let open_expr = stripped.matches("{{").count();
-    let close_expr = stripped.matches("}}").count();
-    if open_expr != close_expr {
+    if let Some((line, what)) = unbalanced_expression(content) {
         findings.push(Finding {
             file: file.to_string(),
-            line: None,
+            line: Some(line),
             severity: "error",
             check: "jinja_balance",
-            message: format!(
-                "Unbalanced Jinja expression delimiters in file: {open_expr} '{{{{' vs {close_expr} '}}}}'"
-            ),
+            message: what.to_string(),
         });
     }
+}
+
+/// First unclosed `{{` as (1-based line, description).
+///
+/// A stray `}}` is not reported: Jinja renders it as text, and it is usually
+/// the end of a nested YAML flow mapping. Inside an expression, single braces and quoted strings are tracked, so
+/// `{{ {'a': {'b': 1}} }}` (dict literals) and `{{ '}}' }}` balance.
+/// `{# ... #}` comments and `{% ... %}` blocks are skipped (statement balance
+/// is checked separately).
+fn unbalanced_expression(content: &str) -> Option<(usize, &'static str)> {
+    let b = content.as_bytes();
+    let mut line = 1;
+    let mut open_line: Option<usize> = None;
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        let next = b.get(i + 1).copied();
+        if c == b'\n' {
+            line += 1;
+        }
+        if let Some(q) = quote {
+            // ponytail: no backslash-escape handling. The text is raw YAML, where
+            // `\"` is a YAML escape, and honoring it broke real blueprints. An
+            // escaped quote inside a Jinja string can still cause a false report.
+            if c == q {
+                quote = None;
+            }
+        } else if open_line.is_some() {
+            match c {
+                b'\'' | b'"' => quote = Some(c),
+                b'{' => depth += 1,
+                b'}' if depth > 0 => depth -= 1,
+                b'}' if next == Some(b'}') => {
+                    open_line = None;
+                    i += 1;
+                }
+                _ => {}
+            }
+        } else if c == b'{' && (next == Some(b'%') || next == Some(b'#')) {
+            // Skip a statement or comment block, keeping the line count.
+            let close = if next == Some(b'%') { "%}" } else { "#}" };
+            let end = content[i..].find(close).map_or(b.len(), |e| i + e + 1);
+            line += b[i..end].iter().filter(|&&x| x == b'\n').count();
+            i = end;
+        } else if c == b'{' && next == Some(b'{') {
+            open_line = Some(line);
+            depth = 0;
+            i += 1;
+        }
+        i += 1;
+    }
+    open_line.map(|l| (l, "Unclosed Jinja '{{' expression"))
 }
 
 fn check_common_errors(file: &str, content: &str, findings: &mut Vec<Finding>) {
@@ -1102,6 +1147,56 @@ mod tests {
         let content = "state: >\n  {{ is_state('light.kitchen', 'on') or\n     is_state('light.living', 'on') }}\n";
         check_jinja_templates("test.yaml", content, &mut findings);
         assert!(findings.is_empty());
+    }
+
+    /// Regression (#11): nested dict literals inside an expression end in `}}`.
+    #[test]
+    fn nested_dict_literal_in_expression_is_balanced() {
+        let mut findings = Vec::new();
+        let content =
+            "data:\n  x: >\n    {{ {'cal': {'events': state_attr('b.x', 'events') or []}} }}\n";
+        check_jinja_templates("test.yaml", content, &mut findings);
+        assert!(
+            findings.is_empty(),
+            "{:?}",
+            findings.iter().map(|f| &f.message).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn braces_inside_strings_in_expression_are_ignored() {
+        let mut findings = Vec::new();
+        check_jinja_templates(
+            "test.yaml",
+            "x: \"{{ '}}' ~ \\\"{\\\" }}\"\n",
+            &mut findings,
+        );
+        assert!(findings.is_empty());
+    }
+
+    /// Nested YAML flow mappings end in `}}` but contain no Jinja.
+    #[test]
+    fn yaml_flow_mapping_is_not_jinja() {
+        let mut findings = Vec::new();
+        let content = "- {type: button, tap_action: {target: {entity_id: remote.tv}}}\n";
+        check_jinja_templates("test.yaml", content, &mut findings);
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn jinja_comments_are_skipped() {
+        let mut findings = Vec::new();
+        check_jinja_templates("t.yaml", "a: {# old: {{ x #}\nb: {{ 1 }}\n", &mut findings);
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn unclosed_expression_reports_its_line() {
+        let mut findings = Vec::new();
+        let content = "a: {{ 1 }}\nb: {{ states('x') }\nc: ok\n";
+        check_jinja_templates("test.yaml", content, &mut findings);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].line, Some(2));
     }
 
     #[test]
