@@ -27,6 +27,19 @@ pub struct HaWebSocket {
     msg_id: AtomicU64,
 }
 
+/// Connect, run one command, disconnect.
+pub async fn call(
+    base_url: &str,
+    token: &str,
+    msg_type: &str,
+    data: Value,
+) -> Result<Value, AppError> {
+    let mut ws = HaWebSocket::connect(base_url, token).await?;
+    let result = ws.command_with_data(msg_type, data).await;
+    ws.close().await;
+    result
+}
+
 impl HaWebSocket {
     pub async fn connect(base_url: &str, token: &str) -> Result<Self, AppError> {
         let ws_url = base_url
@@ -82,30 +95,7 @@ impl HaWebSocket {
     }
 
     pub async fn command(&mut self, msg_type: &str) -> Result<Value, AppError> {
-        let id = self.msg_id.fetch_add(1, Ordering::Relaxed);
-        self.send_raw(&json!({
-            "id": id,
-            "type": msg_type,
-        }))
-        .await?;
-
-        loop {
-            let msg = self.recv().await?;
-            if msg.get("id").and_then(|v| v.as_u64()) == Some(id) {
-                if msg.get("success").and_then(|v| v.as_bool()) == Some(true) {
-                    return Ok(msg.get("result").cloned().unwrap_or(Value::Null));
-                } else {
-                    let error = msg
-                        .get("error")
-                        .and_then(|e| e.get("message"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("unknown error");
-                    return Err(AppError::Other(format!(
-                        "WebSocket command failed: {error}"
-                    )));
-                }
-            }
-        }
+        self.command_with_data(msg_type, json!({})).await
     }
 
     pub async fn command_with_data(
@@ -129,14 +119,16 @@ impl HaWebSocket {
                 if resp.get("success").and_then(|v| v.as_bool()) == Some(true) {
                     return Ok(resp.get("result").cloned().unwrap_or(Value::Null));
                 } else {
-                    let error = resp
-                        .get("error")
-                        .and_then(|e| e.get("message"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("unknown error");
-                    return Err(AppError::Other(format!(
-                        "WebSocket command failed: {error}"
-                    )));
+                    let field = |k: &str| {
+                        resp.pointer(&format!("/error/{k}"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown_error")
+                            .to_string()
+                    };
+                    return Err(AppError::HaCommand {
+                        code: field("code"),
+                        message: format!("{msg_type}: {}", field("message")),
+                    });
                 }
             }
         }
@@ -235,6 +227,18 @@ mod tests {
                     let id = cmd["id"].as_u64().unwrap();
                     let msg_type = cmd["type"].as_str().unwrap();
 
+                    if msg_type == "bad/cmd" {
+                        ws_send!(
+                            write,
+                            json!({
+                                "id": id,
+                                "type": "result",
+                                "success": false,
+                                "error": {"code": "unknown_command", "message": "Unknown command."},
+                            })
+                        );
+                        continue;
+                    }
                     let result = match msg_type {
                         "system_log/list" => json!([
                             {
@@ -343,6 +347,24 @@ mod tests {
             .unwrap();
 
         assert_eq!(result["version"], "2024.3.0");
+
+        ws.close().await;
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn failed_command_carries_ha_error_code() {
+        let (port, server) = start_ha_mock(true).await;
+        let url = format!("http://127.0.0.1:{port}");
+
+        let mut ws = HaWebSocket::connect(&url, "test-token").await.unwrap();
+        let err = ws
+            .command_with_data("bad/cmd", json!({}))
+            .await
+            .unwrap_err();
+
+        assert_eq!(err.code(), "unknown_command");
+        assert!(err.to_string().contains("Unknown command."), "{err}");
 
         ws.close().await;
         server.abort();

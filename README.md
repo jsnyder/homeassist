@@ -86,6 +86,7 @@ homeassist inspect                                   # System health audit
 | `verify` | Post-deploy health verification |
 | `stats` | System status overview (`--dashboard`, `--init`) |
 | `health` | Server connection status |
+| `ws <type> [--data '{json}']` | Send any websocket command, print its `result` |
 | `completions <shell>` | Generate shell completions |
 
 ## Output Modes
@@ -127,6 +128,9 @@ REST. This includes:
   and container setups where the REST `/api/error_log` endpoint returns 404
 - **Entity registry** (`config/entity_registry/list`) — orphaned entry detection
   via `validate --check-registry`
+- **Anything else** via `homeassist ws <type> [--data '{json}']`, e.g.
+  `ws config_entries/get` or `ws trace/list --data '{"domain":"automation"}'`.
+  A rejected command exits 1 with HA's error code (e.g. `unknown_command`).
 
 The WebSocket client handles the full HA auth handshake with 30-second timeouts
 and automatic resource cleanup.
