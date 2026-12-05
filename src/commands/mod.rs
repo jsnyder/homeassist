@@ -13,6 +13,7 @@ pub mod logs;
 pub mod services;
 pub mod stats;
 pub mod templates;
+pub mod traces;
 pub mod validate;
 pub mod verify;
 pub mod watch;

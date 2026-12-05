@@ -78,6 +78,7 @@ homeassist inspect                                   # System health audit
 | `automations trigger <id>` | Trigger an automation |
 | `scripts list` | List all scripts |
 | `scripts run <id>` | Run a script |
+| `automations traces <id>` / `scripts traces <id>` | Recent runs: start, outcome, last step and its result, step errors, variables (`--last N`, `--run <run_id>` for one full trace) |
 | `batch` | Execute multiple commands from JSONL |
 | `diff` | Entities that changed state recently |
 | `watch <id>` | Watch entity for state changes |

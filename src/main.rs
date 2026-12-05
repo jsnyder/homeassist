@@ -304,6 +304,20 @@ enum AutomationAction {
         /// Automation entity ID
         entity_id: String,
     },
+    /// Show recent run traces (newest first)
+    Traces(TracesArgs),
+}
+
+#[derive(clap::Args)]
+struct TracesArgs {
+    /// automation.<name> (or its YAML id) / script.<name>
+    id: String,
+    /// Number of runs to summarize
+    #[arg(long, default_value = "5")]
+    last: usize,
+    /// Dump one full trace by run_id
+    #[arg(long)]
+    run: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -315,6 +329,8 @@ enum ScriptAction {
         /// Script entity ID (e.g., script.my_script)
         entity_id: String,
     },
+    /// Show recent run traces (newest first)
+    Traces(TracesArgs),
 }
 
 #[tokio::main]
@@ -480,12 +496,16 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             AutomationAction::Trigger { entity_id } => {
                 commands::automations::trigger(&client, &entity_id, mode).await?
             }
+            AutomationAction::Traces(t) => {
+                traces(&client, &auth_config, "automation", t, mode).await?
+            }
         },
         Commands::Scripts { action } => match action {
             ScriptAction::List => commands::automations::scripts_list(&client, mode, limit).await?,
             ScriptAction::Run { entity_id } => {
                 commands::automations::scripts_run(&client, &entity_id, mode).await?
             }
+            ScriptAction::Traces(t) => traces(&client, &auth_config, "script", t, mode).await?,
         },
         Commands::Batch { file } => {
             commands::batch::run(&client, &auth_config.url, file.as_deref(), mode).await?
@@ -547,6 +567,26 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
     Ok(())
 }
 
+async fn traces(
+    client: &client::HaClient,
+    auth: &auth::AuthConfig,
+    domain: &str,
+    t: TracesArgs,
+    mode: OutputMode,
+) -> Result<String, AppError> {
+    commands::traces::show(
+        client,
+        &auth.url,
+        &auth.token,
+        domain,
+        &t.id,
+        t.last,
+        t.run.as_deref(),
+        mode,
+    )
+    .await
+}
+
 fn print_usage() {
     print!(
         "homeassist - Home Assistant CLI for LLM agents
@@ -588,10 +628,12 @@ EVENTS:
 AUTOMATIONS:
   homeassist automations list
   homeassist automations trigger <entity_id>
+  homeassist automations traces <entity_id> [--last 5] [--run <run_id>]
 
 SCRIPTS:
   homeassist scripts list
   homeassist scripts run <entity_id>
+  homeassist scripts traces <entity_id> [--last 5] [--run <run_id>]
 
 BATCH:
   homeassist batch [--file commands.jsonl]
