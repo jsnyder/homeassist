@@ -41,6 +41,10 @@ pub struct Cli {
     #[arg(long)]
     limit: Option<usize>,
 
+    /// Echo resolved request URLs to stderr (shows the history/logbook time window)
+    #[arg(short = 'v', long)]
+    verbose: bool,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -448,7 +452,7 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
     }
 
     let auth_config = auth::resolve_auth(cli.url.as_deref(), cli.token.as_deref())?;
-    let client = client::HaClient::new(&auth_config)?;
+    let client = client::HaClient::new(&auth_config)?.verbose(cli.verbose);
 
     let output = match cli.command {
         Commands::Entities { action } => match action {
@@ -758,6 +762,7 @@ WEBSOCKET (any HA websocket command):
   homeassist ws trace/list --data '{{\"domain\":\"automation\"}}'
 
 OUTPUT: JSON default, --human for readable, --compact for LLM token savings
+        --verbose echoes resolved request URLs to stderr
 AUTH: HA_URL + HA_TOKEN env vars, or --url/--token flags
 "
     );
