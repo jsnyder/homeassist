@@ -70,6 +70,8 @@ homeassist inspect                                   # System health audit
 | `templates render "<template>"` | Render a Jinja2 template |
 | `config check` | Validate HA configuration |
 | `config reload [component]` | Reload automations, scripts, scenes, or all |
+| `config entries list` / `reload <entry_id>` | Integration config entries: id, domain, title, state, reason (`--domain`) |
+| `config core get` / `set` | Core config; `set --latitude --longitude --radius` moves the home location |
 | `history get <id>` | Entity state history (`--hours`) |
 | `logs errors` | System log entries (`--tail`, `--pattern`) |
 | `logbook get <id>` | Entity event timeline |
