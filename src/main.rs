@@ -244,6 +244,47 @@ enum ConfigAction {
         /// Component to reload
         component: Option<String>,
     },
+    /// Integration config entries
+    Entries {
+        #[command(subcommand)]
+        action: EntriesAction,
+    },
+    /// Core config (location, radius)
+    Core {
+        #[command(subcommand)]
+        action: CoreAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum EntriesAction {
+    /// List entries: entry_id, domain, title, state, reason
+    List {
+        /// Only this integration domain
+        #[arg(long)]
+        domain: Option<String>,
+    },
+    /// Reload one entry
+    Reload {
+        /// Config entry id (from `config entries list`)
+        entry_id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum CoreAction {
+    /// Show core config (GET /api/config)
+    Get,
+    /// Update home location / radius (config/core/update)
+    Set {
+        #[arg(long, allow_hyphen_values = true)]
+        latitude: Option<f64>,
+        #[arg(long, allow_hyphen_values = true)]
+        longitude: Option<f64>,
+        /// Home zone radius in meters
+        #[arg(long)]
+        radius: Option<u32>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -462,6 +503,39 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             ConfigAction::Reload { component } => {
                 commands::config::reload(&client, component.as_deref(), mode).await?
             }
+            ConfigAction::Entries { action } => match action {
+                EntriesAction::List { domain } => {
+                    commands::config::entries_list(
+                        &auth_config.url,
+                        &auth_config.token,
+                        domain.as_deref(),
+                        mode,
+                        limit,
+                    )
+                    .await?
+                }
+                EntriesAction::Reload { entry_id } => {
+                    commands::config::entries_reload(&client, &entry_id, mode).await?
+                }
+            },
+            ConfigAction::Core { action } => match action {
+                CoreAction::Get => commands::config::core_get(&client, mode).await?,
+                CoreAction::Set {
+                    latitude,
+                    longitude,
+                    radius,
+                } => {
+                    commands::config::core_set(
+                        &auth_config.url,
+                        &auth_config.token,
+                        latitude,
+                        longitude,
+                        radius,
+                        mode,
+                    )
+                    .await?
+                }
+            },
         },
         Commands::History { action } => match action {
             HistoryAction::Get { entity_id, hours } => {
@@ -612,6 +686,10 @@ TEMPLATE OPERATIONS:
 CONFIG OPERATIONS:
   homeassist config check
   homeassist config reload [automations|scripts|scenes|all]
+  homeassist config entries list [--domain zha]
+  homeassist config entries reload <entry_id>
+  homeassist config core get
+  homeassist config core set [--latitude X] [--longitude Y] [--radius M]
 
 HISTORY:
   homeassist history get <entity_id> [--hours 24]
