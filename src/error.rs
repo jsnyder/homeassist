@@ -21,9 +21,9 @@ pub enum AppError {
     JsonParse { option: String, message: String },
 
     #[error(
-        "Invalid service format: \"{input}\". Expected format: domain.service (e.g., light.turn_on)"
+        "Invalid service format: \"{input}\". Expected format: domain.service (e.g., light.turn_on){hint}"
     )]
-    InvalidServiceFormat { input: String },
+    InvalidServiceFormat { input: String, hint: String },
 
     #[error("Invalid component: \"{input}\". Valid options: automations, scripts, scenes, all")]
     InvalidReloadComponent { input: String },
@@ -126,7 +126,8 @@ mod tests {
         );
         assert_eq!(
             AppError::InvalidServiceFormat {
-                input: "bad".into()
+                input: "bad".into(),
+                hint: String::new(),
             }
             .code(),
             "INVALID_SERVICE"

@@ -66,7 +66,7 @@ homeassist inspect                                   # System health audit
 | `entities get <id>` | Get single entity state and attributes |
 | `entities search <pattern>` | Search entities by regex |
 | `services list [domain]` | List available services |
-| `services call <domain.service>` | Call a service with `--data` and `--target` |
+| `services call <domain.service> ['{json}']` | Call a service; data positionally or with `--data`, plus `--target`. Warns on stderr when an `entity_id` doesn't exist |
 | `templates render "<template>"` | Render a Jinja2 template |
 | `config check` | Validate HA configuration |
 | `config reload [component]` | Reload automations, scripts, scenes, or all |
