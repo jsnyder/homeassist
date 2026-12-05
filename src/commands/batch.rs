@@ -148,6 +148,7 @@ async fn execute_command(
             crate::commands::services::call(
                 client,
                 service,
+                &[],
                 data.as_deref(),
                 target.as_deref(),
                 mode,

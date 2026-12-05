@@ -57,10 +57,12 @@ pub async fn list(
 pub async fn call(
     client: &HaClient,
     service: &str,
+    positional: &[&str],
     data_json: Option<&str>,
     target_json: Option<&str>,
     mode: OutputMode,
 ) -> Result<String, AppError> {
+    let data_json = data_arg(service, positional, data_json)?;
     let (domain, service_name) = validate_service_format(service)?;
 
     let mut data = if let Some(d) = data_json {
@@ -79,6 +81,93 @@ pub async fn call(
         }
     }
 
+    let entity_ids = data.get("entity_id").cloned();
     let result = client.call_service(domain, service_name, data).await?;
+    // HA answers `[]` (success) for a typo'd entity_id; say so on stderr.
+    if result.as_array().is_some_and(Vec::is_empty) {
+        warn_missing_entities(client, entity_ids.as_ref()).await;
+    }
     format_output(&json!({ "success": true, "result": result }), mode)
+}
+
+async fn warn_missing_entities(client: &HaClient, ids: Option<&serde_json::Value>) {
+    let ids: Vec<&str> = match ids {
+        Some(serde_json::Value::String(s)) => s.split(',').map(str::trim).collect(),
+        Some(serde_json::Value::Array(a)) => a.iter().filter_map(|v| v.as_str()).collect(),
+        _ => return,
+    };
+    for id in ids {
+        if let Err(AppError::Http { status: 404, .. }) = client.get_state(id).await {
+            eprintln!("warning: entity {id} does not exist; the call changed nothing");
+        }
+    }
+}
+
+/// Pick the service data from the positional argument or `--data`.
+fn data_arg<'a>(
+    service: &str,
+    positional: &[&'a str],
+    flag: Option<&'a str>,
+) -> Result<Option<&'a str>, AppError> {
+    if positional.len() > 1 && service.contains('.') {
+        return Err(AppError::JsonParse {
+            option: "data".into(),
+            message: "expected one JSON argument after the service".into(),
+        });
+    }
+    match (positional.first().copied(), flag) {
+        (Some(_), Some(_)) => Err(AppError::JsonParse {
+            option: "data".into(),
+            message: "given both positionally and with --data; use one".into(),
+        }),
+        // `services call light turn_on`: the old space-separated form.
+        (Some(p), None) if !service.contains('.') && !p.trim_start().starts_with('{') => {
+            Err(AppError::InvalidServiceFormat {
+                input: format!("{service} {p}"),
+                hint: format!(". did you mean {service}.{p}?"),
+            })
+        }
+        (p, f) => Ok(p.or(f)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn positional_json_is_the_data() {
+        assert_eq!(
+            data_arg("homeassistant.restart", &["{}"], None).unwrap(),
+            Some("{}")
+        );
+        assert_eq!(
+            data_arg("light.turn_on", &[], Some("{}")).unwrap(),
+            Some("{}")
+        );
+    }
+
+    #[test]
+    fn space_separated_service_suggests_dotted_form() {
+        let err = data_arg("light", &["turn_on"], None).unwrap_err();
+        assert_eq!(err.code(), "INVALID_SERVICE");
+        assert!(
+            err.to_string().contains("did you mean light.turn_on"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn old_three_part_form_also_gets_the_hint() {
+        let err = data_arg("light", &["turn_on", "{}"], None).unwrap_err();
+        assert!(
+            err.to_string().contains("did you mean light.turn_on"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn data_given_twice_is_rejected() {
+        assert!(data_arg("light.turn_on", &["{}"], Some("{}")).is_err());
+    }
 }

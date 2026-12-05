@@ -30,12 +30,14 @@ pub fn validate_service_format(service: &str) -> Result<(&str, &str), AppError> 
     if service.is_empty() {
         return Err(AppError::InvalidServiceFormat {
             input: service.into(),
+            hint: String::new(),
         });
     }
     let parts: Vec<&str> = service.splitn(2, '.').collect();
     if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
         return Err(AppError::InvalidServiceFormat {
             input: service.into(),
+            hint: String::new(),
         });
     }
     Ok((parts[0], parts[1]))

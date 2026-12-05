@@ -217,6 +217,8 @@ enum ServiceAction {
     Call {
         /// Service name (e.g., light.turn_on)
         service: String,
+        /// Service data as JSON (same as --data)
+        data_positional: Vec<String>,
         /// Service data as JSON
         #[arg(long)]
         data: Option<String>,
@@ -480,12 +482,17 @@ async fn run(cli: Cli, mode: OutputMode, limit: Option<usize>) -> Result<(), App
             }
             ServiceAction::Call {
                 service,
+                data_positional,
                 data,
                 target,
             } => {
                 commands::services::call(
                     &client,
                     &service,
+                    &data_positional
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
                     data.as_deref(),
                     target.as_deref(),
                     mode,
@@ -678,7 +685,7 @@ ENTITY OPERATIONS:
 
 SERVICE OPERATIONS:
   homeassist services list [domain]
-  homeassist services call <domain.service> --data '{{...}}'
+  homeassist services call <domain.service> ['{{...}}' | --data '{{...}}'] [--target '{{...}}']
 
 TEMPLATE OPERATIONS:
   homeassist templates render \"<template>\"
