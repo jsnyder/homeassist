@@ -204,6 +204,7 @@ mod tests {
             .await
             .unwrap();
         mock.assert_async().await;
-        assert!(out.contains("\"require_restart\": true"), "{out}");
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["require_restart"], true, "{out}");
     }
 }
